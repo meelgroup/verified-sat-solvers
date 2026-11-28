@@ -1,9 +1,14 @@
 # Verified SAT Solvers
 
-Source-connected formal verifications of real-world C SAT solvers, proving
-implementation-level **memory safety**, **termination**, **SAT model soundness**,
-and **UNSAT soundness** directly over parsed C code rather than standalone
-handwritten algorithm models.
+The goal of this project is to design verified SAT solvers (of course, with a lot of help from LLMs). 
+The current workflow is to take a state of the art solver and first run the check to see if it's code 
+is supported in the existing theorem provers. If it's not, then to modify the solver so as to not affect
+the performance while ensuring the fragment of the language is supported by the existing theorem provers. 
+
+Of course, I started with MiniSat and in this case, we used Isabelle+Autocress2. 
+I have another project running for cadical, which uses Rocq+BRiCK. The over-arching goal is to develop a general 
+database and an associated skill/tool so that the cost of verifying a new CDCL solver (that is essentially a variant
+of the existing SAT solver) would be minimal. 
 
 ## Solvers
 

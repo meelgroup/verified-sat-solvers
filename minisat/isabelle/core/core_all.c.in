@@ -1,0 +1,38 @@
+/* Authoritative translation unit (WP0c of isabelle/SIMP_PLAN.md): the core
+ * solver files plus the simplifier (minisat_simp.c) and the API wrappers
+ * (minisat_api.c, I/O and correspondence helpers guarded by MS_AUTOCORRES,
+ * A10). Preprocessed to isabelle/core/core.c. minisat_sort.c, minisat_occ.c
+ * and minisat_object_queue.c are not included (K4). Allocation goes only
+ * through the typed wrappers declared in minisat_alloc.h; their
+ * implementation, minisat_alloc.c (plain realloc/free), is deliberately not
+ * included: it is the trusted allocator contract (isabelle/PLAN.md item 5). */
+
+/* Closed world for AutoCorres2 function-pointer calls (A9). Both heap
+ * comparators and the simplifier's collect hook are defined in this unit;
+ * only the interrupt hook stays an external prototype. */
+#include <stdbool.h>
+struct MsSolver;
+static bool solver_var_order(void *context, int x, int y); /* minisat_assign.c */
+static bool simp_var_elim_order(void *context, int x, int y);  /* minisat_simp.c */
+static bool simp_collect_hook(struct MsSolver *base, void *context); /* minisat_simp.c */
+bool ms_external_interrupt_hook(void *context);
+#define MS_HEAP_LESS_CALLEES solver_var_order, simp_var_elim_order
+#define MS_INTERRUPT_HOOK_CALLEES ms_external_interrupt_hook
+#define MS_COLLECT_HOOK_CALLEES simp_collect_hook
+
+#include "minisat_types.c"
+#include "minisat_vec.c"
+#include "minisat_typed_vec.c"
+#include "minisat_arena.c"
+#include "minisat_clause.c"
+#include "minisat_heap.c"
+#include "minisat_queue.c"
+#include "minisat_assign.c"
+#include "minisat_bcp.c"
+#include "minisat_analyze.c"
+#include "minisat_search.c"
+#include "minisat_gc.c"
+#include "minisat_maintain.c"
+#include "minisat_input.c"
+#include "minisat_simp.c"
+#include "minisat_api.c"

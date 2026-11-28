@@ -1,0 +1,32 @@
+chapter MiniSat
+
+(* Batch build of the MiniSAT core-solver, simplifier and C API verification
+   (Isabelle2026, AFP AutoCorres2, heap built with L4V_ARCH=ARM64). Theories
+   import each other by relative path or session-qualified name; core.c
+   (generated, gitignored) must sit next to core/Core_Abs.thy.
+   Use scripts/check_isabelle.sh, which regenerates and hash-checks core.c
+   first. The pilot/ and survey/ theories are not part of this session. *)
+
+session MiniSat_AC2 = AutoCorres2_Main +
+  description "
+    MiniSAT C port (unified solver + simplifier + C API translation unit
+    isabelle/survey/core_all.c.in): AutoCorres2 abstraction (core/Core_Abs.thy),
+    C-level specs of core solver, simplifier and C API functions, and the
+    top-level memory-safety, termination and SAT/UNSAT soundness theorems
+    (core/Top2.thy, core/Simp_Top2.thy, core/Api_Access.thy, core/Api_Add.thy,
+    core/Api_Solve.thy, core/Simp_GCO.thy).
+  "
+  options [timeout = 28800]
+  sessions
+    "HOL-Library"
+  directories
+    "alloc"
+    "core"
+    "theories"  (* quoted: theories is a ROOT keyword *)
+  theories
+    "core/Top2"
+    "core/Simp_Top2"
+    "core/Api_Access"
+    "core/Api_Add"
+    "core/Api_Solve"
+    "core/Simp_GCO"

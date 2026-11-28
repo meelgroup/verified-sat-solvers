@@ -1,0 +1,79 @@
+{
+  "route": "C port -> AutoCorres2 C parser (Simpl) -> AutoCorres2 abstraction (proof-producing) -> Isabelle/HOL proofs",
+  "decided": "2026-11-19",
+  "status": "core solver, simplifier (default turn-off configuration) and C API wrappers verified end to end in PIDE and by reproducible batch build of session MiniSat_AC2 (136 theories, isabelle/build.log, isabelle/audit.log, zero proof escapes)",
+  "source_verification_complete": false,
+  "isabelle": "Isabelle2026",
+  "autocorres2": {
+    "location": "../isabelle/afp/thys/AutoCorres2 (local AFP checkout, not under version control)",
+    "tree_sha256": "72ebc825e68f9bdcb8b5488235b3cd30089d21b1853ea7f81a6492af38a03414",
+    "tree_hash_command": "cd afp/thys/AutoCorres2 && find . -type f ! -name '.DS_Store' -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256",
+    "file_count": 870,
+    "base_session": "AutoCorres2_Main",
+    "heap_build_command": "L4V_ARCH=ARM64 isabelle build -b -j 4 -d <afp>/thys AutoCorres2_Main"
+  },
+  "target": {
+    "L4V_ARCH": "ARM64",
+    "clang_target": "arm64-apple-darwin",
+    "data_model": "LP64 (size_t, long, pointers: 64 bit; int: 32 bit)",
+    "note": "The architecture is fixed when the AutoCorres2_Main heap is built; the 64-bit size_t constants in the abstracted buffer code confirm it."
+  },
+  "preprocessing": {
+    "command": "sh scripts/autocorres_preprocess.sh <c/file.c> <out.c>",
+    "compiler": "Apple clang version 21.0.0 (clang-2100.1.1.101)",
+    "flags": "-E -P -nostdinc -I isabelle/c-stubs -I c -DMS_AUTOCORRES",
+    "stub_headers_trusted": true
+  },
+  "core": {
+    "translation_unit": "isabelle/core/core_all.c.in (#includes c/minisat_{types,vec,typed_vec,arena,clause,heap,queue,assign,bcp,analyze,search,gc,maintain,input,simp,api}.c; since 2026-11-25 (WP0c of isabelle/SIMP_PLAN.md) core + simplifier + API wrappers, closed-world callees: heap comparator solver_var_order | var_elim_order, collect hook simp_collect_hook, external prototype only ms_external_interrupt_hook)",
+    "generation_command": "sh scripts/autocorres_preprocess.sh isabelle/core/core_all.c.in isabelle/core/core.c",
+    "preprocessor": "clang -x c -E -P -C -nostdinc -I isabelle/c-stubs -I c -DMS_AUTOCORRES (Apple clang version 21.0.0 (clang-2100.1.1.101))",
+    "per_file_hashes": "isabelle/core/README.md (every C source/header of the TU, stub headers, preprocessing script)",
+    "artifact_sha256": {
+      "isabelle/core/core_all.c.in": "c832f5edf55ba31e183b304931828db17af61fb64d182944d7ef5b75d68ccdad",
+      "isabelle/core/core.c": "29be49088d7af0aae2a0fa094aad2382cfb248582f8d04b0cfc410863fffa811",
+      "scripts/autocorres_preprocess.sh": "a0e8bc957a3ae8b39cff11ad03d4a6562961756952d84a355134b5a36e4963ee",
+      "isabelle/alloc/Alloc_Spec.thy": "dbb2acc50f5b8f6d98486843733e29b01df008bde59761ffa6c8b3828943882e",
+      "isabelle/core/Core_Abs.thy": "bf37abee21ba06e6d5de2e0d312b868c392be97ad19966cba1c1bae4e1dd3d0c",
+      "isabelle/core/Top.thy": "92b08c830ee0a9ae0587ae33bd816930022b9e3dc72deca1f6e63af539afb3ae",
+      "isabelle/core/Top2.thy": "641ff9141b7a0edff22fda68c576ae322426fdee98995afd240c8fe6e00dc00d",
+      "isabelle/core/Simp_Top.thy": "81bf30bbe169568637598bbe07ca8f40fe7b4d3c1877e535e3c58e325808dc42",
+      "isabelle/core/Simp_Top2.thy": "d03d376c58df578515ab7cfef14da073c61f58d434f07d0e2d5b734cb5d6e56c",
+      "isabelle/core/Api_Access.thy": "a763c912da48448c26b6fa833faef8beda472555c35c2c718c5c82184822bb63",
+      "isabelle/core/Api_Add.thy": "e5c57a061bbd52f9c27c9f2205e7a6016af96c42b21277b2832b964c2357137a",
+      "isabelle/core/Api_Solve.thy": "11e6be84fced392946f48b5a15f28f152ea4c39468a2a0cb3c68452d56a26f19",
+      "isabelle/core/Simp_GCO.thy": "f786f146c735eaad04caf1bc958630bc9fdaf6cf5f2c23a4b0c9d4d1e2595000",
+      "isabelle/ROOT": "a188b99e728e933c159c5320b97fdba3d71ae3ba88ec7c116305b4f8b7a82941",
+      "scripts/check_isabelle.sh": "2a711c800439b911a26abaf0809b3b98580f57a24ddc562cd596ad35bf5b8769",
+      "scripts/audit_isabelle.sh": "cb349ceaf6c739afa12d8b367cd1533c0798e83752a343d285e99b348dfed95d",
+      "isabelle/build.log": "6560379022a912bc1621f3b20b3790d2387f38802509b3c3534a64ac27479a5b",
+      "isabelle/audit.log": "aaf724e2cc593d77ce2cb568d9b97095cfa878d268dbb072103ee352e186932a"
+    },
+    "outside_tu_trusted_implementations_sha256": {
+      "c/minisat_alloc.c": "3ad62a13c29ee8f75d6923c475c53942fba0909051120cf319d93a5c35d17255",
+      "c/minisat_real.c": "20d42345486064ee0f49c087da7990e0ba121f5c8059c47af268e69469e49844",
+      "c/minisat_report.c": "7fd59d31946afb05f6b6b1b2cb4826db4bcadd06e0990c5f5be36daf8878d35c"
+    },
+    "top_level_theorems": [
+      "Top2.client_safe_and_sound_full",
+      "Top2.client_solve_sound_full",
+      "Top2.unsat_no_assumptions",
+      "Simp_Top2.simp_client_safe_and_sound_full (in core_global_addresses)",
+      "Simp_Top2.simp_client_solve_spec_full (in core_global_addresses)",
+      "Simp_Top2.sadd_solve_stage_full (in core_global_addresses)",
+      "Simp_Top2.ssolve_stage_full (in core_global_addresses)",
+      "Api_Access.*_spec / Api_Add.*_spec / Api_Solve.*_spec"
+    ],
+    "checked": "PIDE sessions AC2/MS and reproducible batch build MiniSat_AC2 (Isabelle2026, logic AutoCorres2_Main, dirs ../isabelle/afp/thys, L4V_ARCH=ARM64): all 136 core, simplifier and C API theories built cleanly (0:54:23 elapsed, exit status 0, isabelle/build.log) with zero sorry/oops/axiomatization/quick_and_dirty/skip_proofs (scripts/audit_isabelle.sh -> isabelle/audit.log).",
+    "batch_build_command": "sh scripts/check_isabelle.sh  (regenerates and checks core.c, recodes symbols into build/isabelle-batch, runs L4V_ARCH=ARM64 isabelle build -d ../isabelle/afp/thys -d build/isabelle-batch -v -o timeout_scale=2 -b MiniSat_AC2 > isabelle/build.log, and runs scripts/audit_isabelle.sh > isabelle/audit.log)",
+    "batch_build_log": "isabelle/build.log (exit status 0, 0:54:23 elapsed); static audit: isabelle/audit.log (exit status 0)",
+    "not_covered": [
+      "C++ to C behavioural correspondence (native differential tests and sanitizers only, plus documented bugfix deviations A11 and A14)",
+      "non-default simplifier flags and unused entry points: ms_simp_asymm, ms_simp_asymm_var (use_asymm != 0), ms_simp_implied (use_rcheck != 0), ms_simp_substitute, and simplify = 0 or turn_off = 0",
+      "MS_AUTOCORRES-excluded helpers in c/minisat_api.c (correspondence/test helpers, ms_drand/ms_irand, stdio DIMACS export)",
+      "C-level main / DIMACS front end",
+      "totality of the SAT model on the non-simplifying core client when decision variables are disabled (Simp_Top2 proves total {0, 1} models for the simplifying client)"
+    ]
+  },
+  "status_date": "2026-11-28"
+}

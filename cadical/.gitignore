@@ -1,5 +1,6 @@
 build
-makefile
+/makefile
+/src/makefile
 .aider*
 *~
 /*.trace
@@ -22,4 +23,3 @@ makefile
 /verification/theories/**/*.vo
 /verification/theories/**/*.vos
 /verification/theories/**/*.vok
-!/verification/Makefile

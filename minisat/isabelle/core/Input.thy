@@ -1071,29 +1071,19 @@ qed
 
 lemma new_ref_fresh':
   assumes wf: "arena_wf T"
-  shows "(of_nat (a_words T) :: 32 word) ∉ arefs T"
-proof
-  assume "(of_nat (a_words T) :: 32 word) ∈ arefs T"
-  then obtain j where j: "j < length (a_slots T)" "s_ref (a_slots T ! j) = of_nat (a_words T)"
-    by (auto simp: arefs_def in_set_conv_nth)
-  have W: "unat (s_ref (a_slots T ! j)) = sum_list (map s_aw (take j (a_slots T)))"
-    "s_aw (a_slots T ! j) = csize (s_cl (a_slots T ! j))" "a_words T = sum_list (map s_aw (a_slots T))"
-    "a_words T ≤ 2^32 - 1"
-    using wf j(1) by (simp_all add: arena_wf_def)
-  have "sum_list (map s_aw (a_slots T)) = sum_list (map s_aw (take j (a_slots T))) + s_aw (a_slots T ! j) +
-          sum_list (map s_aw (drop (Suc j) (a_slots T)))"
-    using j(1) by (metis add.assoc id_take_nth_drop map_append sum_list_append list.map(2) sum_list.Cons)
-  moreover have "0 < s_aw (a_slots T ! j)" using W(2) by (simp add: csize_def)
-  ultimately have lt: "unat (s_ref (a_slots T ! j)) < a_words T" using W by linarith
-  have "unat (of_nat (a_words T) :: 32 word) = a_words T" using W(4) by (simp add: unat_of_nat_eq)
-  then show False using lt j(2) by simp
+  shows "(of_nat (length (a_slots T)) :: 32 word) ∉ arefs T"
+proof -
+  have "a_words T ≤ 2 ^ 32 - 1" using wf by (simp add: arena_wf_def)
+  then have "length (a_slots T) < 2 ^ 32"
+    using arena_count_le_words[OF wf] by (simp_all; linarith)
+  then show ?thesis by (simp add: arena_arefs_iff[OF wf] unat_of_nat_eq)
 qed
 
 lemma inp_alloc_aalloc:
   assumes wf: "arena_wf A" and ok: "Arena.alloc_ok A Ks False"
-  shows "inp_alloc_ok A (aalloc A Ks False) (of_nat (a_words A)) Ks"
+  shows "inp_alloc_ok A (aalloc A Ks False) (of_nat (length (a_slots A))) Ks"
 proof -
-  let ?A = "aalloc A Ks False" and ?S = "new_slot A Ks False" and ?r = "of_nat (a_words A) :: 32 word"
+  let ?A = "aalloc A Ks False" and ?S = "new_slot A Ks False" and ?r = "of_nat (length (a_slots A)) :: 32 word"
   have W: "arena_wf ?A" by (rule arena_wf_alloc[OF wf ok])
   have sl: "a_slots ?A = a_slots A @ [?S]" by (simp add: aalloc_def)
   have Sin: "?S ∈ set (a_slots ?A)" using sl by simp

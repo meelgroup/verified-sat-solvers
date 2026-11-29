@@ -491,15 +491,9 @@ proof -
   show "acell s' a i = acell s a i" using h by simp
   show "clause_rep s' c cv = clause_rep s c cv"
     using o by (simp add: clause_rep_def int.rep_def int.fp_def int.blk_def)
-  have ow: "⋀C B i. (⋀x. C x s' = C x s) ⟹ (⋀x. B x s' = B x s) ⟹ owhile C B i s' = owhile C B i s"
-    by (simp add: owhile_def)
   show "ms_arena_get_const' a r s' = ms_arena_get_const' a r s"
     unfolding ms_arena_get_const'_def arena_index'_def obind_def ocondition_def oguard_def ogets_def oreturn_def K_def
-    apply (subst ow)
-      apply (simp add: h o split: prod.splits)
-     apply (simp add: h o split: prod.splits)
-    apply (simp add: h o split: prod.splits option.splits)
-    done
+    by (simp add: h o(2) split: option.splits)
 qed
 
 lemma cread_ok_xf:

@@ -52,7 +52,7 @@ text ‹‹arena_wf› requires every slot to occupy exactly the words of its
 definition arena_wf' :: "arena_abs ⇒ bool" where
   "arena_wf' A ⟷
      (∀j<length (a_slots A).
-        unat (s_ref (a_slots A ! j)) = sum_list (map s_aw (take j (a_slots A))) ∧
+        unat (s_ref (a_slots A ! j)) = j ∧
         csize (s_cl (a_slots A ! j)) ≤ s_aw (a_slots A ! j)) ∧
      a_words A = sum_list (map s_aw (a_slots A)) ∧ a_words A ≤ 2^32 - 1 ∧
      sum_list (map (csize ∘ s_cl) (filter s_freed (a_slots A))) ≤ a_wasted A ∧

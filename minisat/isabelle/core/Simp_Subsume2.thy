@@ -597,15 +597,13 @@ proof -
   have sl: "a_slots ?A = (a_slots A)[?j := ?f (a_slots A ! ?j)]" by (simp add: aupd_def)
   have len': "length (a_slots ?A) = length (a_slots A)" by (simp add: sl)
   have maw: "map s_aw (a_slots ?A) = map s_aw (a_slots A)" by (rule aupd_map) simp
-  have take: "sum_list (map s_aw (take k (a_slots ?A))) = sum_list (map s_aw (take k (a_slots A)))" for k
-    by (metis maw take_map)
   have nth: "a_slots ?A ! k = (if k = ?j then ?f (a_slots A ! ?j) else a_slots A ! k)"
     if "k < length (a_slots A)" for k using that j sl by simp
   have csz: "csize ?cv = csize (aclause A r)" using len by (simp add: csize_def)
   have set: "set (a_slots ?A) ⊆ insert (?f (a_slots A ! ?j)) (set (a_slots A))"
     using sl by (metis set_update_subset_insert)
   have mem: "a_slots A ! ?j ∈ set (a_slots A)" using j by simp
-  have W: "∀k<length (a_slots A). unat (s_ref (a_slots A ! k)) = sum_list (map s_aw (take k (a_slots A))) ∧
+  have W: "∀k<length (a_slots A). unat (s_ref (a_slots A ! k)) = k ∧
               csize (s_cl (a_slots A ! k)) ≤ s_aw (a_slots A ! k)"
     "a_words A = sum_list (map s_aw (a_slots A))" "a_words A ≤ 2^32 - 1"
     "a_wasted A ≤ a_words A"
@@ -617,21 +615,21 @@ proof -
   have WW: "sum_list (map (csize ∘ s_cl) (filter s_freed (a_slots A))) ≤ a_wasted A"
     "a_wasted A ≤ sum_list (map s_aw (filter s_freed (a_slots A)))"
     using wf unfolding arena_wf'_def by blast+
-  have A1: "∀k<length (a_slots ?A). unat (s_ref (a_slots ?A ! k)) = sum_list (map s_aw (take k (a_slots ?A))) ∧
+  have A1: "∀k<length (a_slots ?A). unat (s_ref (a_slots ?A ! k)) = k ∧
               csize (s_cl (a_slots ?A ! k)) ≤ s_aw (a_slots ?A ! k)"
   proof (intro allI impI)
     fix k assume "k < length (a_slots ?A)"
     then have k: "k < length (a_slots A)" using len' by simp
-    have o: "unat (s_ref (a_slots A ! k)) = sum_list (map s_aw (take k (a_slots A)))"
+    have o: "unat (s_ref (a_slots A ! k)) = k"
       "csize (s_cl (a_slots A ! k)) ≤ s_aw (a_slots A ! k)" using W(1) k by simp_all
-    show "unat (s_ref (a_slots ?A ! k)) = sum_list (map s_aw (take k (a_slots ?A))) ∧
+    show "unat (s_ref (a_slots ?A ! k)) = k ∧
           csize (s_cl (a_slots ?A ! k)) ≤ s_aw (a_slots ?A ! k)"
     proof (cases "k = ?j")
       case True
       have "csize ?cv ≤ s_aw (a_slots A ! k)" using o(2) csz cvj True by simp
-      then show ?thesis using o(1) nth[OF k] take[of k] True cvj by simp
+      then show ?thesis using o(1) nth[OF k] True cvj by simp
     next
-      case False then show ?thesis using o nth[OF k] take[of k] by simp
+      case False then show ?thesis using o nth[OF k] by simp
     qed
   qed
   have wst1: "sum_list (map (csize ∘ s_cl) (filter s_freed (a_slots ?A))) ≤ a_wasted A"

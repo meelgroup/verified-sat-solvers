@@ -1,20 +1,10 @@
 #include "minisat_arena.h"
 #include "minisat_alloc.h"
 
-/* SPEC: Binary search sorted allocation starts; interior word offsets and
- * the undefined sentinel are not clause references. */
+/* SPEC: Resolve an arena-local slot number, including deferred frees. */
 static size_t arena_index(const MsArena *arena, MsCRef reference)
 {
-    size_t low = 0, high = arena->count;
-    while (low < high) {
-        size_t mid = low + (high - low) / 2;
-        if (arena->slots[mid].reference < reference)
-            low = mid + 1;
-        else
-            high = mid;
-    }
-    return low < arena->count && arena->slots[low].reference == reference
-        ? low : SIZE_MAX;
+    return reference < arena->count ? (size_t)reference : SIZE_MAX;
 }
 
 /* SPEC: Reserve at least one additional slot, preserving all owned entries.
@@ -67,13 +57,15 @@ bool ms_arena_alloc(MsArena *arena, const MsIntVec *literals, bool learnt,
     }
     MsAllocation slot;
     slot.clause = clause;
-    slot.reference = arena->words;
+    /* Every retained slot accounts for at least one word. The word
+     * limit above therefore also leaves room below MS_CREF_UNDEF. */
+    slot.reference = (MsCRef)arena->count;
     slot.allocated_words = words;
     slot.relocated = false; slot.freed = false;
     slot.relocation = MS_CREF_UNDEF;
     slot.relocation_owner = NULL;
     arena->slots[arena->count] = slot; ++arena->count;
-    *reference = arena->words;
+    *reference = slot.reference;
     arena->words += words;
     return true;
 }

@@ -202,19 +202,40 @@ proof -
   then show ?thesis by (metis le_add1 map_append sum_list_append)
 qed
 
+lemma slot_count_le_sum:
+  assumes "∀slot∈set slots. 0 < s_aw slot"
+  shows "length slots ≤ sum_list (map s_aw slots)"
+  using assms by (induction slots) auto
+
+lemma arena_count_le_words:
+  "arena_wf A ⟹ length (a_slots A) ≤ a_words A"
+  by (auto simp: arena_wf_def csize_def in_set_conv_nth intro!: slot_count_le_sum)
+
+lemma indexed_arefs_iff:
+  assumes idx: "⋀j. j < length (a_slots A) ⟹ unat (s_ref (a_slots A ! j)) = j"
+  shows "r ∈ arefs A ⟷ unat r < length (a_slots A)"
+proof
+  assume "r ∈ arefs A"
+  then obtain j where "j < length (a_slots A)" "s_ref (a_slots A ! j) = r"
+    by (auto simp: arefs_def in_set_conv_nth)
+  then show "unat r < length (a_slots A)" using idx by metis
+next
+  assume r: "unat r < length (a_slots A)"
+  have eq: "s_ref (a_slots A ! unat r) = r" using idx[OF r] by (simp only: word_unat_eq_iff)
+  show "r ∈ arefs A" unfolding arefs_def by (rule image_eqI[where x="a_slots A ! unat r"]) (use eq r in ‹auto intro: nth_mem›)
+qed
+
+lemma arena_arefs_iff:
+  "arena_wf A ⟹ r ∈ arefs A ⟷ unat r < length (a_slots A)"
+  by (rule indexed_arefs_iff) (simp add: arena_wf_def)
+
 lemma arena_ref_lt_undef:
   assumes "arena_wf A" "r ∈ arefs A"
   shows "unat r < 2^32 - 1"
 proof -
-  from assms(2) obtain j where j: "j < length (a_slots A)" "r = s_ref (a_slots A ! j)"
-    by (auto simp: arefs_def in_set_conv_nth)
-  have "unat r = sum_list (map s_aw (take j (a_slots A)))"
-       "s_aw (a_slots A ! j) = csize (s_cl (a_slots A ! j))"
-    using assms(1) j by (auto simp: arena_wf_def)
-  moreover have "1 ≤ csize (s_cl (a_slots A ! j))" by (simp add: csize_def)
-  moreover note sum_list_take_nth_le[OF j(1), of s_aw]
-  moreover have "sum_list (map s_aw (a_slots A)) ≤ 2^32 - 1"
-    using assms(1) by (auto simp: arena_wf_def)
+  have "unat r < length (a_slots A)" using assms by (simp add: arena_arefs_iff)
+  moreover have "length (a_slots A) ≤ a_words A" by (rule arena_count_le_words[OF assms(1)])
+  moreover have "a_words A ≤ 2^32 - 1" using assms(1) by (simp add: arena_wf_def)
   ultimately show ?thesis by linarith
 qed
 
@@ -225,19 +246,7 @@ text ‹References are strictly increasing, so ‹aidx› is well defined.›
 lemma arena_ref_mono:
   assumes "arena_wf A" "j < k" "k < length (a_slots A)"
   shows "unat (s_ref (a_slots A ! j)) < unat (s_ref (a_slots A ! k))"
-proof -
-  have j: "j < length (a_slots A)" using assms by simp
-  have "unat (s_ref (a_slots A ! j)) = sum_list (map s_aw (take j (a_slots A)))"
-       "s_aw (a_slots A ! j) = csize (s_cl (a_slots A ! j))"
-       "unat (s_ref (a_slots A ! k)) = sum_list (map s_aw (take k (a_slots A)))"
-    using assms(1) j assms(3) by (auto simp: arena_wf_def)
-  moreover have "1 ≤ csize (s_cl (a_slots A ! j))" by (simp add: csize_def)
-  moreover have "take (Suc j) (a_slots A) = take j (a_slots A) @ [a_slots A ! j]"
-    using j by (simp add: take_Suc_conv_app_nth)
-  moreover have "sum_list (map s_aw (take (Suc j) (a_slots A))) ≤ sum_list (map s_aw (take k (a_slots A)))"
-    using assms(2) by (intro sum_list_take_mono) simp
-  ultimately show ?thesis by simp
-qed
+  using assms by (auto simp: arena_wf_def)
 
 lemma arena_refs_distinct:
   assumes "arena_wf A"

@@ -445,38 +445,11 @@ qed
 
 section ‹Arena references are sorted›
 
-text ‹Under ‹arena_wf'› the references of the slots are strictly increasing
-  (each slot has at least one word), so the reference list is determined by
-  the set of references.›
-lemma sum_take_less:
-  fixes xs :: "nat list"
-  assumes "i < j" "j ≤ length xs" "0 < xs ! i"
-  shows "sum_list (take i xs) < sum_list (take j xs)"
-proof -
-  have e: "take j xs = take i xs @ take (j - i) (drop i xs)" using assms(1)
-    by (metis le_add_diff_inverse less_imp_le take_add)
-  have d: "drop i xs = xs ! i # drop (Suc i) xs" using assms(1,2) by (simp add: Cons_nth_drop_Suc)
-  have "take (j - i) (drop i xs) = xs ! i # take (j - i - 1) (drop (Suc i) xs)"
-    using assms(1) d by (cases "j - i") simp_all
-  then show ?thesis using e assms(3) by simp
-qed
-
 lemma sref_sorted:
-  assumes aw: "arena_wf' A"
+  assumes "arena_wf' A"
   shows "sorted_wrt (<) (map s_ref (a_slots A))"
   unfolding sorted_wrt_iff_nth_less
-proof (intro allI impI)
-  fix i j assume ij: "i < j" "j < length (map s_ref (a_slots A))"
-  let ?S = "a_slots A"
-  have j: "j < length ?S" and i: "i < length ?S" using ij by simp_all
-  have u: "k < length ?S ⟹ unat (s_ref (?S ! k)) = sum_list (map s_aw (take k ?S))" for k
-    using aw by (simp add: arena_wf'_def)
-  have pos: "0 < s_aw (?S ! i)" using aw i by (fastforce simp: arena_wf'_def csize_def)
-  have "sum_list (take i (map s_aw ?S)) < sum_list (take j (map s_aw ?S))"
-    by (rule sum_take_less) (use ij pos i in simp_all)
-  then have "unat (s_ref (?S ! i)) < unat (s_ref (?S ! j))" using u[OF i] u[OF j] by (simp add: take_map)
-  then show "map s_ref ?S ! i < map s_ref ?S ! j" using i j by (simp add: word_less_nat_alt)
-qed
+  using assms by (auto simp: arena_wf'_def word_less_nat_alt)
 
 lemma sref_eq_wf:
   assumes "arena_wf' A" "arena_wf' A'" "arefs A' = arefs A"

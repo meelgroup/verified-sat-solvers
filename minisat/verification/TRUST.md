@@ -2,9 +2,10 @@
 
 ## Isabelle/AutoCorres2 route (authoritative since 2026-11-19)
 
-Status (2026-11-28): **core solver, simplifier (`c/minisat_simp.c`, default
+
+Status (2026-11-29): **core solver, simplifier (`c/minisat_simp.c`, default
 configuration with turn-off) and C API wrappers (`c/minisat_api.c`) verified
-end to end in Isabelle/AutoCorres2 (PIDE + batch build `MiniSat_AC2`).** The
+end to end in Isabelle/AutoCorres2 (batch build `MiniSat_AC2`).** The
 overall C++ source verification remains **incomplete** solely on the explicit
 boundary obligations listed under "Remaining obligations" below (notably
 unproved C++ → C correspondence and CLI/DIMACS I/O; `isabelle/provenance.json`
@@ -21,7 +22,7 @@ upstream MiniSAT 2.2 C++ (removed from repo after C port + differential testing)
 C port (c/, core + simplifier + API files of isabelle/core/core_all.c.in)
   --(scripts/autocorres_preprocess.sh: clang -x c -E -P -C -nostdinc
       -I isabelle/c-stubs -I c -DMS_AUTOCORRES; trusted stub headers)-->
-preprocessed TU isabelle/core/core.c (sha256 29be4908…fa811)
+preprocessed TU isabelle/core/core.c (sha256 b94895e3…57cd)
   --(AutoCorres2 C parser, StrictC -> Simpl; trusted frontend)-->
 Simpl program (install_C_file in isabelle/core/Core_Abs.thy)
   --(AutoCorres2 abstraction L1/L2/HL/WA/TS; proof-producing, kernel-checked

@@ -1,4 +1,4 @@
-/* ClauseAllocator port with deferred reclamation, logical word-offset CRefs,
+/* ClauseAllocator port with deferred reclamation, arena-local slot-index CRefs,
  * and separately owned clause storage. Source: core/SolverTypes.h, mtl/Alloc.h.
  * Original copyright/license: ../LICENSE.
  */
@@ -32,7 +32,7 @@ typedef struct MsArena {
 
 /* SPEC: Initialize an empty owning arena. */
 void ms_arena_init(MsArena *arena, bool extra_clause_field);
-/* SPEC: Allocate a copied clause at the next logical word offset, selecting
+/* SPEC: Allocate a copied clause at the next slot index, selecting
  * an extra field iff learned or configured. Reject invalid/range/allocation
  * failure without adding a clause or changing words, wasted, or *reference.
  * reference must not alias arena metadata or its owned allocations. */
@@ -45,7 +45,7 @@ bool ms_arena_alloc(MsArena *arena, const MsIntVec *literals, bool learnt,
 MsClause *ms_arena_get(MsArena *arena, MsCRef reference);
 const MsClause *ms_arena_get_const(const MsArena *arena, MsCRef reference);
 /* SPEC: Report whether an exact retained allocation has already been copied
- * in the current relocation epoch. Invalid/interior references return false. */
+ * in the current relocation epoch. Out-of-range references return false. */
 bool ms_arena_relocated(const MsArena *arena, MsCRef reference);
 /* SPEC: Account for current clause words once; retain the allocation so
  * existing deferred references are still safe to read. Reject duplicate

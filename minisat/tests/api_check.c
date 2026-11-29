@@ -219,11 +219,68 @@ static void check_interrupt_sticky_soundness(void)
     }
 }
 
+/* Exercise direct references through slot-table growth and deferred frees. */
+static void check_arena_lookup(void)
+{
+    MsArena arena;
+    ms_arena_init(&arena, false);
+    MsCRef starts[33];
+    int data[] = {0, 2, 4, 6};
+
+    assert(ms_arena_get_const(&arena, 0) == NULL);
+    for (size_t n = 0; n < sizeof(starts) / sizeof(starts[0]); ++n) {
+        size_t size = 2 + n % 3;
+        MsIntVec literals = {.data = data, .size = size, .capacity = size};
+        assert(ms_arena_alloc(&arena, &literals, n % 2 == 0, &starts[n]));
+
+        assert(starts[n] == n);
+        for (MsCRef ref = 0; ref <= n; ++ref) {
+            const MsClause *clause = ms_arena_get_const(&arena, ref);
+            assert(clause != NULL && clause->literals.size == 2 + ref % 3);
+            MsCRef inverse = MS_CREF_UNDEF;
+            assert(ms_arena_reference_of(&arena, clause, &inverse) && inverse == ref);
+        }
+        assert(ms_arena_get_const(&arena, (MsCRef)arena.count) == NULL);
+        assert(ms_arena_get_const(&arena, arena.words) == NULL);
+        assert(ms_arena_get_const(&arena, MS_CREF_UNDEF) == NULL);
+    }
+    assert(ms_arena_free(&arena, starts[16]));
+    const MsClause *freed = ms_arena_get_const(&arena, starts[16]);
+    assert(freed != NULL);
+    MsCRef ref = MS_CREF_UNDEF;
+    assert(ms_arena_reference_of(&arena, freed, &ref) && ref == starts[16]);
+
+    MsArena target;
+    ms_arena_init(&target, false);
+    MsIntVec literals = {.data = data, .size = 2, .capacity = 2};
+    MsCRef copy;
+    assert(ms_arena_alloc(&target, &literals, false, &copy));
+    ref = MS_CREF_UNDEF;
+    assert(!ms_arena_reference_of(&arena, ms_arena_get_const(&target, copy), &ref));
+    assert(!ms_arena_relocation(&arena, starts[0], &ref));
+    assert(!ms_arena_mark_relocated(&arena, (MsCRef)arena.count, &target, copy));
+    assert(!ms_arena_mark_relocated(&arena, starts[0], &target, copy + 1));
+    assert(ref == MS_CREF_UNDEF);
+    assert(ms_arena_mark_relocated(&arena, starts[0], &target, copy));
+    assert(ms_arena_relocation(&arena, starts[0], &ref) && ref == copy);
+    assert(!ms_arena_relocation(&arena, (MsCRef)arena.count, &ref) && ref == copy);
+
+    MsCRef first = starts[10], alias = first;
+    assert(ms_arena_reloc(&arena, &first, &target) && first == 1);
+    assert(ms_arena_reloc(&arena, &alias, &target) && alias == first);
+    assert(target.count == 2);
+    const MsClause *moved = ms_arena_get_const(&target, first);
+    assert(moved != NULL && moved->literals.size == 3 && moved->learnt);
+    ms_arena_release(&target);
+    ms_arena_release(&arena);
+}
+
 int main(void)
 {
+    check_arena_lookup();
     check_random_instances();
     check_sr6_regression();
     check_interrupt_sticky_soundness();
-    printf("64 core/simp random SAT/UNSAT/assumption checks + SR6 + interrupt checks passed.\n");
+    printf("Arena lookup, 64 core/simp random SAT/UNSAT/assumption checks, SR6 and interrupt checks passed.\n");
     return 0;
 }

@@ -1004,10 +1004,10 @@ lemma sc_rs_nd:
     and U: "length Kl = 1 ⟹ SL F0 A (enq c1 (hd Kl) cref_undef)"
     and Lg: "length Kl ≠ 1 ⟹ 2 ≤ length Kl ∧ arena_wf (ar c1) ∧
               (∀A' r. Search_Steps.alloc_ok (ar c1) A' r Kl ⟶ attach_pre (srch_push c1 A' r) r) ∧
-              (∀A'' ci. Search_Steps.alloc_ok (ar c1) (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))) Kl ⟶
-                        act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                             (of_nat (a_words (ar c1))))) A'' ⟶
-                        SL F0 A (enq (lg_state c1 Kl A'' ci) (hd Kl) (of_nat (a_words (ar c1)))))"
+              (∀A'' ci. Search_Steps.alloc_ok (ar c1) (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))) Kl ⟶
+                        act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                             (of_nat (length (a_slots (ar c1)))))) A'' ⟶
+                        SL F0 A (enq (lg_state c1 Kl A'' ci) (hd Kl) (of_nat (length (a_slots (ar c1))))))"
   shows "sc_rs p lvp rp ∙ u ?⦃λr t. r = Result 1 ⟶ nd_ok p c1 t⦄"
 proof -
   note R = irep_rep[OF ir]
@@ -1031,10 +1031,10 @@ proof -
     case False
     obtain two: "2 ≤ length Kl" and aw: "arena_wf (ar c1)"
       and ap: "⋀A' r. Search_Steps.alloc_ok (ar c1) A' r Kl ⟹ attach_pre (srch_push c1 A' r) r"
-      and sls: "⋀A'' ci. Search_Steps.alloc_ok (ar c1) (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))) Kl ⟹
-                        act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                             (of_nat (a_words (ar c1))))) A'' ⟹
-                        SL F0 A (enq (lg_state c1 Kl A'' ci) (hd Kl) (of_nat (a_words (ar c1))))"
+      and sls: "⋀A'' ci. Search_Steps.alloc_ok (ar c1) (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))) Kl ⟹
+                        act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                             (of_nat (length (a_slots (ar c1)))))) A'' ⟹
+                        SL F0 A (enq (lg_state c1 Kl A'' ci) (hd Kl) (of_nat (length (a_slots (ar c1)))))"
       using Lg[OF False] by blast
     show ?thesis
       unfolding sc_rs_def
@@ -1046,14 +1046,14 @@ proof -
         assume "r1 = Exn 0" then show ?thesis by simp
       next
         assume st1: "sstep u p (ptr_span rp) t1" and ty1: "∀x∈ptr_span rp. heap_typing t1 x = heap_typing u x"
-          and rr: "r1 = Result ()" and hv: "heap_w32 t1 rp = of_nat (a_words (ar c1))"
+          and rr: "r1 = Result ()" and hv: "heap_w32 t1 rp = of_nat (length (a_slots (ar c1)))"
           and okA: "Arena.alloc_ok (ar c1) Kl True"
-          and EX: "∃A'' ci. act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                             (of_nat (a_words (ar c1))))) A'' ∧ solver_rep t1 p (lg_state c1 Kl A'' ci)"
-        obtain A'' ci where ae: "act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                             (of_nat (a_words (ar c1))))) A''"
+          and EX: "∃A'' ci. act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                             (of_nat (length (a_slots (ar c1)))))) A'' ∧ solver_rep t1 p (lg_state c1 Kl A'' ci)"
+        obtain A'' ci where ae: "act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                             (of_nat (length (a_slots (ar c1)))))) A''"
           and r1: "solver_rep t1 p (lg_state c1 Kl A'' ci)" using EX by blast
-        let ?l = "lg_state c1 Kl A'' ci" and ?r = "of_nat (a_words (ar c1)) :: 32 word"
+        let ?l = "lg_state c1 Kl A'' ci" and ?r = "of_nat (length (a_slots (ar c1))) :: 32 word"
         note sl = sls[OF srch_alloc_aalloc[OF aw okA] ae, of ci]
         note E = SL_enq_pre[OF sl]
         note SA = sstep_astep[OF rep ir ls st1 dj]

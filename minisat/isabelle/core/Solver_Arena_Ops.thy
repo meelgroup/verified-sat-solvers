@@ -91,7 +91,7 @@ lemma alloc_body_sd:
                                    (freed_C_update (λv. 0)
                                    (allocated_words_C_update (λv. w)
                                    (MsAllocation_C.reference_C_update
-                                     (λra. words_C (heap_MsArena_C sa a)) slot))))));
+                                     (λra. UCAST(64 → 32) (count_C (heap_MsArena_C sa a))) slot))))));
                              modify
                               (λs. heap_MsAllocation_C_map
                                     (aslots s a +⇩p uint (count_C (heap_MsArena_C s a))) (λ_. slot) s);
@@ -99,7 +99,7 @@ lemma alloc_body_sd:
                               (λs. heap_MsArena_C_map a
                                     (λ_. count_C_update (λa. a + 1) (heap_MsArena_C s a)) s);
                              guard (λs. IS_VALID(32 word) s ref);
-                             modify (λs. heap_w32_update (λb. b(ref := words_C (heap_MsArena_C s a))) s);
+                             modify (heap_w32_update (λb. b(ref := MsAllocation_C.reference_C slot)));
                              modify
                               (λsa. heap_MsArena_C_map a
                                      (λ_. words_C_update (λa. a + w) (heap_MsArena_C sa a)) sa);
@@ -256,7 +256,7 @@ proof -
               have vr3: "IS_VALID(32 word) t3 ref" using lframe_valid[OF l3] rdis vr by blast
               have uw3: "unat (words_C (heap_MsArena_C t3 a)) = a_words A" using rok(2) by (simp add: arena_rep_def)
               define slot0 :: MsAllocation_C where "slot0 = undefined"
-              define rf where "rf = words_C (heap_MsArena_C t3 a)"
+              define rf where "rf = UCAST(64 → 32) (count_C (heap_MsArena_C t3 a))"
               define t4 where "t4 = heap_MsAllocation_C_map (acell t3 a ?n)
                  (λ_. MsAllocation_C (heap_MsClause_C t3 ptr) rf w 0 0 0xFFFFFFFF NULL) t3"
               define t5 where "t5 = heap_MsArena_C_map a (λ_. count_C_update (λx. x + 1) (heap_MsArena_C t4 a)) t4"
@@ -292,7 +292,7 @@ proof -
                 have "unat (wasted_C (heap_MsArena_C t3 a)) = a_wasted A"
                      "(extra_clause_field_C (heap_MsArena_C t3 a) ≠ 0) = a_xfield A"
                   using rok(2) by (simp_all add: arena_rep_def)
-                moreover have "rf = of_nat (a_words A)" using uw3 by (simp add: rf_def flip: uw3)
+                moreover have "rf = of_nat (length (a_slots A))" using cnt3 by (simp add: rf_def ucast_nat_def flip: cnt3)
                 ultimately show ?thesis using uw7 h6 wd by (cases A) (simp add: aalloc_def new_slot_def)
               qed
               have wc: "words_C (count_C_update (λa. a + 1) (heap_MsArena_C t3 a)) = words_C (heap_MsArena_C t3 a)"
@@ -331,8 +331,8 @@ proof -
               have lR: "lframe (arena_fp s a ∪ ptr_span ref ∪ ((ptr_span ptr ∪ ?NB) ∪ ?AB)) s
                           (heap_MsClause_C.stack_ptr_release 1 ptr t7)"
                 by (rule clause_stack_release[OF al1 l7]) blast
-              have w7: "heap_w32 (heap_MsClause_C.stack_ptr_release 1 ptr t7) ref = of_nat (a_words A)"
-                using uw3 by (simp add: heap_MsClause_C.stack_ptr_release_def t7_def t6_def rf_def flip: uw3)
+              have w7: "heap_w32 (heap_MsClause_C.stack_ptr_release 1 ptr t7) ref = of_nat (length (a_slots A))"
+                using cnt3 by (simp add: heap_MsClause_C.stack_ptr_release_def t7_def t6_def rf_def ucast_nat_def flip: cnt3)
               have aok: "alloc_ok A ?L (lt ≠ 0)" using ln wb wd ok(2) by (simp add: alloc_ok_def)
               have tyr: "∀x∈ptr_span ref. heap_typing (heap_MsClause_C.stack_ptr_release 1 ptr t7) x = heap_typing s x"
               proof
@@ -364,7 +364,7 @@ proof -
                 subgoal by (rule root_ptr_valid_cong[OF rvd ty3])
                 subgoal
                   using post sd7 unfolding alloc_post_sd_def eq7 t4_def rf_def
-                  by (simp only: alloc_arena_comm w32_arena_comm heap_MsArena_C.read_write_same wc uq One_nat_def)
+                  by (simp only: alloc_arena_comm w32_arena_comm heap_MsArena_C.read_write_same wc uq One_nat_def allocation_ref_update)
                 done
             qed
           qed
@@ -381,7 +381,7 @@ lemma ms_arena_alloc'_spec_sd:
   assumes pv: "IS_VALID(MsSolver_C) s p" and pa: "ptr_span p ∩ (arena_fp s a - ptr_span a) = {}"
   shows "ms_arena_alloc' a lits lt ref ∙ s ⦃λr t.
     ((r = Result 1 ∧ alloc_ok A (map sint ws) (lt ≠ 0) ∧ arena_rep t a (aalloc A (map sint ws) (lt ≠ 0)) ∧
-       heap_w32 t ref = of_nat (a_words A) ∧ (∀x∈ptr_span ref. heap_typing t x = heap_typing s x) ∧
+       heap_w32 t ref = of_nat (length (a_slots A)) ∧ (∀x∈ptr_span ref. heap_typing t x = heap_typing s x) ∧
        (∃B. lframe (arena_fp s a ∪ ptr_span ref ∪ B) s t ∧ sfresh s (arena_fp s a) B ∧
             arena_fp t a ⊆ arena_fp s a ∪ B)) ∨
     (r = Result 0 ∧ arena_rep t a A ∧ arena_fp t a = arena_fp s a ∧ (∃B. lframe B s t ∧ sfresh s {} B))) ∧ sd_eq p s t⦄"
@@ -439,13 +439,13 @@ definition reloc_post2 where
      (src ≠ tgt ∧ heap_w32 s ref ∈ arefs S ∧ ¬ s_reloced (aslot S (heap_w32 s ref)) ⟶
         (r = Result 1 ∧ alloc_ok T (c_lits (s_cl (aslot S (heap_w32 s ref)))) (c_learnt (s_cl (aslot S (heap_w32 s ref)))) ∧
            arena_rep t tgt (reloc_tgt T (s_cl (aslot S (heap_w32 s ref)))) ∧
-           arena_rep t src (reloc_src S (heap_w32 s ref) (of_nat (a_words T)) (ptr_val tgt)) ∧
-           heap_w32 t ref = of_nat (a_words T) ∧ arena_fp t src = arena_fp s src ∧
+           arena_rep t src (reloc_src S (heap_w32 s ref) (of_nat (length (a_slots T))) (ptr_val tgt)) ∧
+           heap_w32 t ref = of_nat (length (a_slots T)) ∧ arena_fp t src = arena_fp s src ∧
            (∃B. lframe (arena_fp s src ∪ arena_fp s tgt ∪ ptr_span ref ∪ B) s t ∧
                 sfresh s (arena_fp s tgt) B ∧ arena_fp t tgt ⊆ arena_fp s tgt ∪ B) ∧
-           (∃u. t = heap_w32_update (λh. h(ref := of_nat (a_words T))) u ∧
+           (∃u. t = heap_w32_update (λh. h(ref := of_nat (length (a_slots T)))) u ∧
                 arena_rep u tgt (reloc_tgt T (s_cl (aslot S (heap_w32 s ref)))) ∧
-                arena_rep u src (reloc_src S (heap_w32 s ref) (of_nat (a_words T)) (ptr_val tgt)) ∧
+                arena_rep u src (reloc_src S (heap_w32 s ref) (of_nat (length (a_slots T))) (ptr_val tgt)) ∧
                 arena_fp u src = arena_fp s src ∧
                 (∃B. lframe (alloc.blk s src ∪ arena_fp s tgt ∪ B) s u ∧
                      sfresh s (arena_fp s tgt) B ∧ arena_fp u tgt ⊆ arena_fp s tgt ∪ B))) ∨
@@ -553,7 +553,7 @@ next
           subgoal premises q for r2 t2
           proof -
             consider (ok) B where "r2 = Result 1" "alloc_ok T ?L ?lr" "arena_rep t2 tgt (aalloc T ?L ?lr)"
-                "heap_w32 t2 ptr = of_nat (a_words T)" "∀x∈ptr_span ptr. heap_typing t2 x = heap_typing ?s1 x"
+                "heap_w32 t2 ptr = of_nat (length (a_slots T))" "∀x∈ptr_span ptr. heap_typing t2 x = heap_typing ?s1 x"
                 "lframe (arena_fp ?s1 tgt ∪ ptr_span ptr ∪ B) ?s1 t2" "sfresh ?s1 (arena_fp ?s1 tgt) B"
                 "arena_fp t2 tgt ⊆ arena_fp ?s1 tgt ∪ B"
               | (fail) B where "r2 = Result 0" "arena_rep t2 tgt T" "arena_fp t2 tgt = arena_fp ?s1 tgt"
@@ -583,7 +583,7 @@ next
                 by (auto simp: reloc_post2_def asl True ne nre)
             next
               case ok
-              let ?T1 = "aalloc T ?L ?lr" let ?n = "length (a_slots T)" let ?rr = "of_nat (a_words T) :: 32 word"
+              let ?T1 = "aalloc T ?L ?lr" let ?n = "length (a_slots T)" let ?rr = "of_nat (length (a_slots T)) :: 32 word"
               let ?ns = "new_slot T ?L ?lr" let ?ncl = "new_clause ?L (alloc_x T ?lr) ?lr"
               have wfT1: "arena_wf ?T1" by (rule arena_wf_alloc[OF wft ok(2)])
               have nlt: "?n < length (a_slots ?T1)" by (simp add: aalloc_def)
@@ -925,7 +925,7 @@ lemma ms_arena_alloc'_solver:
   shows "ms_arena_alloc' (sar p) lits lt ref ∙ s ⦃λr t.
      (r = Result 1 ∧ alloc_ok (ar cs) (map sint ws) (lt ≠ 0) ∧
         solver_rep t p (cs⦇ar := aalloc (ar cs) (map sint ws) (lt ≠ 0)⦈) ∧
-        heap_w32 t ref = of_nat (a_words (ar cs)) ∧ (∀x∈ptr_span ref. heap_typing t x = heap_typing s x) ∧
+        heap_w32 t ref = of_nat (length (a_slots (ar cs))) ∧ (∀x∈ptr_span ref. heap_typing t x = heap_typing s x) ∧
         sstep s p (ptr_span ref) t) ∨
      (r = Result 0 ∧ solver_rep t p cs ∧ sfp t p = sfp s p ∧ (∃B. lframe B s t ∧ sfresh s {} B) ∧
         sstep s p {} t)⦄"
@@ -942,7 +942,7 @@ proof -
       have sd: "sd_eq p s t" using P by blast
       consider (ok) B where "r = Result 1" "alloc_ok (ar cs) (map sint ws) (lt ≠ 0)"
             "arena_rep t (sar p) (aalloc (ar cs) (map sint ws) (lt ≠ 0))"
-            "heap_w32 t ref = of_nat (a_words (ar cs))" "∀x∈ptr_span ref. heap_typing t x = heap_typing s x"
+            "heap_w32 t ref = of_nat (length (a_slots (ar cs)))" "∀x∈ptr_span ref. heap_typing t x = heap_typing s x"
             "lframe (arena_fp s (sar p) ∪ ptr_span ref ∪ B) s t" "sfresh s (arena_fp s (sar p)) B"
             "arena_fp t (sar p) ⊆ arena_fp s (sar p) ∪ B"
         | (fail) B where "r = Result 0" "lframe B s t" "sfresh s {} B"
@@ -994,8 +994,8 @@ lemma ms_arena_reloc'_solver:
        (r = Result 1 ∧
           alloc_ok T (c_lits (s_cl (aslot (ar cs) (heap_w32 s ref)))) (c_learnt (s_cl (aslot (ar cs) (heap_w32 s ref)))) ∧
           arena_rep t tgt (reloc_tgt T (s_cl (aslot (ar cs) (heap_w32 s ref)))) ∧
-          (∃u. t = heap_w32_update (λh. h(ref := of_nat (a_words T))) u ∧
-               solver_rep u p (cs⦇ar := reloc_src (ar cs) (heap_w32 s ref) (of_nat (a_words T)) (ptr_val tgt)⦈) ∧
+          (∃u. t = heap_w32_update (λh. h(ref := of_nat (length (a_slots T)))) u ∧
+               solver_rep u p (cs⦇ar := reloc_src (ar cs) (heap_w32 s ref) (of_nat (length (a_slots T))) (ptr_val tgt)⦈) ∧
                arena_rep u tgt (reloc_tgt T (s_cl (aslot (ar cs) (heap_w32 s ref)))) ∧
                sfp u p ⊆ sfp s p ∧ arena_fp u tgt ∩ sfp u p = {} ∧
                (∃B. lframe (alloc.blk s (sar p) ∪ arena_fp s tgt ∪ B) s u ∧ sfresh s (arena_fp s tgt) B ∧
@@ -1038,9 +1038,9 @@ proof -
         assume a: "?R ∈ arefs (ar cs) ∧ ¬ s_reloced ?sl"
         have D3: "(r = Result 1 ∧ alloc_ok T (c_lits (s_cl ?sl)) (c_learnt (s_cl ?sl)) ∧
                      arena_rep t tgt (reloc_tgt T (s_cl ?sl)) ∧
-                     (∃u. t = heap_w32_update (λh. h(ref := of_nat (a_words T))) u ∧
+                     (∃u. t = heap_w32_update (λh. h(ref := of_nat (length (a_slots T)))) u ∧
                           arena_rep u tgt (reloc_tgt T (s_cl ?sl)) ∧
-                          arena_rep u (sar p) (reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)) ∧
+                          arena_rep u (sar p) (reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)) ∧
                           arena_fp u (sar p) = arena_fp s (sar p) ∧
                           (∃B. lframe (alloc.blk s (sar p) ∪ arena_fp s tgt ∪ B) s u ∧
                                sfresh s (arena_fp s tgt) B ∧ arena_fp u tgt ⊆ arena_fp s tgt ∪ B))) ∨
@@ -1048,8 +1048,8 @@ proof -
           using D ne a by blast
         then show "(r = Result 1 ∧ alloc_ok T (c_lits (s_cl ?sl)) (c_learnt (s_cl ?sl)) ∧
              arena_rep t tgt (reloc_tgt T (s_cl ?sl)) ∧
-             (∃u. t = heap_w32_update (λh. h(ref := of_nat (a_words T))) u ∧
-                  solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)⦈) ∧
+             (∃u. t = heap_w32_update (λh. h(ref := of_nat (length (a_slots T)))) u ∧
+                  solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)⦈) ∧
                   arena_rep u tgt (reloc_tgt T (s_cl ?sl)) ∧
                   sfp u p ⊆ sfp s p ∧ arena_fp u tgt ∩ sfp u p = {} ∧
                   (∃B. lframe (alloc.blk s (sar p) ∪ arena_fp s tgt ∪ B) s u ∧ sfresh s (arena_fp s tgt) B ∧
@@ -1060,9 +1060,9 @@ proof -
           fix u Bn
           assume r1: "r = Result 1" and ok: "alloc_ok T (c_lits (s_cl ?sl)) (c_learnt (s_cl ?sl))"
              and at: "arena_rep t tgt (reloc_tgt T (s_cl ?sl))"
-             and tu: "t = heap_w32_update (λh. h(ref := of_nat (a_words T))) u"
+             and tu: "t = heap_w32_update (λh. h(ref := of_nat (length (a_slots T)))) u"
              and ut: "arena_rep u tgt (reloc_tgt T (s_cl ?sl))"
-             and us: "arena_rep u (sar p) (reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt))"
+             and us: "arena_rep u (sar p) (reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt))"
              and uf: "arena_fp u (sar p) = arena_fp s (sar p)"
              and fr: "lframe (alloc.blk s (sar p) ∪ arena_fp s tgt ∪ Bn) s u"
              and sf: "sfresh s (arena_fp s tgt) Bn" and tf: "arena_fp u tgt ⊆ arena_fp s tgt ∪ Bn"
@@ -1070,7 +1070,7 @@ proof -
           have pd: "ptr_span p ∩ (alloc.blk s (sar p) ∪ arena_fp s tgt ∪ Bn) = {}"
             using ab pin sdB span_sfp[of p s] by blast
           have sd: "sd_eq p s u" by (rule lframe_sd_eq[OF fr pd])
-          have res: "solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)⦈) ∧
+          have res: "solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)⦈) ∧
                      sfp u p ⊆ sfp s p ∪ {}"
             by (rule solver_rep_upd_arena[where B="{}" and X="arena_fp s tgt ∪ Bn", OF rep fr _ _ _ us _ sd_eq_sded[OF sd]])
                (use ab sdB uf in auto)
@@ -1569,8 +1569,8 @@ lemma ms_arena_reloc'_solver_cvec:
         (¬ s_reloced (aslot (ar cs) (heap_w32 s ref)) ∧
            alloc_ok T (c_lits (s_cl (aslot (ar cs) (heap_w32 s ref)))) (c_learnt (s_cl (aslot (ar cs) (heap_w32 s ref)))) ∧
            arena_rep t tgt (reloc_tgt T (s_cl (aslot (ar cs) (heap_w32 s ref)))) ∧
-           solver_rep t p (cupd f (λxs. xs[nat k := of_nat (a_words T)])
-                             (cs⦇ar := reloc_src (ar cs) (heap_w32 s ref) (of_nat (a_words T)) (ptr_val tgt)⦈)) ∧
+           solver_rep t p (cupd f (λxs. xs[nat k := of_nat (length (a_slots T))])
+                             (cs⦇ar := reloc_src (ar cs) (heap_w32 s ref) (of_nat (length (a_slots T))) (ptr_val tgt)⦈)) ∧
            sfp t p ⊆ sfp s p ∧ arena_fp t tgt ∩ sfp t p = {} ∧
            (∃B. lframe (sfp s p ∪ arena_fp s tgt ∪ B) s t ∧ sfresh s (arena_fp s tgt) B ∧
                 arena_fp t tgt ⊆ arena_fp s tgt ∪ B))))⦄"
@@ -1618,8 +1618,8 @@ proof -
           case nre: False
           have D: "(r = Result 1 ∧ alloc_ok T (c_lits (s_cl ?sl)) (c_learnt (s_cl ?sl)) ∧
                      arena_rep t tgt (reloc_tgt T (s_cl ?sl)) ∧
-                     (∃u. t = heap_w32_update (λh. h(ref := of_nat (a_words T))) u ∧
-                          solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)⦈) ∧
+                     (∃u. t = heap_w32_update (λh. h(ref := of_nat (length (a_slots T)))) u ∧
+                          solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)⦈) ∧
                           arena_rep u tgt (reloc_tgt T (s_cl ?sl)) ∧
                           sfp u p ⊆ sfp s p ∧ arena_fp u tgt ∩ sfp u p = {} ∧
                           (∃B. lframe (alloc.blk s (sar p) ∪ arena_fp s tgt ∪ B) s u ∧ sfresh s (arena_fp s tgt) B ∧
@@ -1632,8 +1632,8 @@ proof -
             fix u Bn
             assume r1: "r = Result 1" and ok: "alloc_ok T (c_lits (s_cl ?sl)) (c_learnt (s_cl ?sl))"
                and at: "arena_rep t tgt (reloc_tgt T (s_cl ?sl))"
-               and tu: "t = heap_w32_update (λh. h(ref := of_nat (a_words T))) u"
-               and ru: "solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)⦈)"
+               and tu: "t = heap_w32_update (λh. h(ref := of_nat (length (a_slots T)))) u"
+               and ru: "solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)⦈)"
                and su: "sfp u p ⊆ sfp s p" and du: "arena_fp u tgt ∩ sfp u p = {}"
                and fr: "lframe (alloc.blk s (sar p) ∪ arena_fp s tgt ∪ Bn) s u"
                and sf: "sfresh s (arena_fp s tgt) Bn" and tf: "arena_fp u tgt ⊆ arena_fp s tgt ∪ Bn"
@@ -1643,9 +1643,9 @@ proof -
               using pd fspan_sub[of p "CC f"] by auto
             then have hv: "heap_MsCRefVec_C u (cvp p f) = heap_MsCRefVec_C s (cvp p f)"
               by (rule heap_MsCRefVec_C_lframe'[OF fr])
-            have k': "0 ≤ k" "nat k < length (cget f (cs⦇ar := reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)⦈))"
+            have k': "0 ≤ k" "nat k < length (cget f (cs⦇ar := reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)⦈))"
               using k by simp_all
-            note cs1 = solver_rep_cvec_set[OF ru k', of "of_nat (a_words T)", unfolded hv, folded ref_def, folded tu]
+            note cs1 = solver_rep_cvec_set[OF ru k', of "of_nat (length (a_slots T))", unfolded hv, folded ref_def, folded tu]
             have abl: "alloc.blk s (sar p) ⊆ sfp s p" using solver_arena_fp_sfp[of s p] by (auto simp: arena_fp_def alloc.fp_def)
             have lw: "lframe (ptr_span ref) u t" unfolding tu by (rule lframe_heap_w32_upd0) simp
             have lt: "lframe (sfp s p ∪ arena_fp s tgt ∪ Bn) s t"
@@ -1682,8 +1682,8 @@ lemma ms_arena_reloc'_solver_wl:
         (¬ s_reloced (aslot (ar cs) (heap_w32 s ref)) ∧
            alloc_ok T (c_lits (s_cl (aslot (ar cs) (heap_w32 s ref)))) (c_learnt (s_cl (aslot (ar cs) (heap_w32 s ref)))) ∧
            arena_rep t tgt (reloc_tgt T (s_cl (aslot (ar cs) (heap_w32 s ref)))) ∧
-           solver_rep t p (upd (of_nat (a_words T))
-                             (cs⦇ar := reloc_src (ar cs) (heap_w32 s ref) (of_nat (a_words T)) (ptr_val tgt)⦈)) ∧
+           solver_rep t p (upd (of_nat (length (a_slots T)))
+                             (cs⦇ar := reloc_src (ar cs) (heap_w32 s ref) (of_nat (length (a_slots T))) (ptr_val tgt)⦈)) ∧
            sfp t p ⊆ sfp s p ∧ arena_fp t tgt ∩ sfp t p = {} ∧
            (∃B. lframe (sfp s p ∪ arena_fp s tgt ∪ B) s t ∧ sfresh s (arena_fp s tgt) B ∧
                 arena_fp t tgt ⊆ arena_fp s tgt ∪ B))))⦄"
@@ -1732,8 +1732,8 @@ proof -
           case nre: False
           have D: "(r = Result 1 ∧ alloc_ok T (c_lits (s_cl ?sl)) (c_learnt (s_cl ?sl)) ∧
                      arena_rep t tgt (reloc_tgt T (s_cl ?sl)) ∧
-                     (∃u. t = heap_w32_update (λh. h(ref := of_nat (a_words T))) u ∧
-                          solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)⦈) ∧
+                     (∃u. t = heap_w32_update (λh. h(ref := of_nat (length (a_slots T)))) u ∧
+                          solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)⦈) ∧
                           arena_rep u tgt (reloc_tgt T (s_cl ?sl)) ∧
                           sfp u p ⊆ sfp s p ∧ arena_fp u tgt ∩ sfp u p = {} ∧
                           (∃B. lframe (alloc.blk s (sar p) ∪ arena_fp s tgt ∪ B) s u ∧ sfresh s (arena_fp s tgt) B ∧
@@ -1746,8 +1746,8 @@ proof -
             fix u Bn
             assume r1: "r = Result 1" and ok: "alloc_ok T (c_lits (s_cl ?sl)) (c_learnt (s_cl ?sl))"
                and at: "arena_rep t tgt (reloc_tgt T (s_cl ?sl))"
-               and tu: "t = heap_w32_update (λh. h(ref := of_nat (a_words T))) u"
-               and ru: "solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)⦈)"
+               and tu: "t = heap_w32_update (λh. h(ref := of_nat (length (a_slots T)))) u"
+               and ru: "solver_rep u p (cs⦇ar := reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)⦈)"
                and su: "sfp u p ⊆ sfp s p" and du: "arena_fp u tgt ∩ sfp u p = {}"
                and fr: "lframe (alloc.blk s (sar p) ∪ arena_fp s tgt ∪ Bn) s u"
                and sf: "sfresh s (arena_fp s tgt) Bn" and tf: "arena_fp u tgt ⊆ arena_fp s tgt ∪ Bn"
@@ -1765,10 +1765,10 @@ proof -
             then have "ptr_span ?e ∩ ?G = {}" using gw by blast
             then have hv: "heap_MsWatcherVec_C u ?e = heap_MsWatcherVec_C s ?e"
               by (rule heap_MsWatcherVec_C_lframe'[OF fr])
-            have i': "i < length (cst.wl (cs⦇ar := reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)⦈))"
-                 and k': "k < length (fst (cst.wl (cs⦇ar := reloc_src (ar cs) ?R (of_nat (a_words T)) (ptr_val tgt)⦈) ! i))"
+            have i': "i < length (cst.wl (cs⦇ar := reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)⦈))"
+                 and k': "k < length (fst (cst.wl (cs⦇ar := reloc_src (ar cs) ?R (of_nat (length (a_slots T))) (ptr_val tgt)⦈) ! i))"
               using i k by simp_all
-            note w1 = solver_rep_wl_ref_write[OF ru i' k', of "of_nat (a_words T)", unfolded eu hv, folded ref_def, folded tu]
+            note w1 = solver_rep_wl_ref_write[OF ru i' k', of "of_nat (length (a_slots T))", unfolded eu hv, folded ref_def, folded tu]
             have lw: "lframe (ptr_span ref) u t" unfolding tu by (rule lframe_heap_w32_upd0) simp
             have abs: "alloc.blk s (sar p) ⊆ sfp s p" using abl cfp_sfp[of s p CAr] by blast
             have lt: "lframe (sfp s p ∪ arena_fp s tgt ∪ Bn) s t"

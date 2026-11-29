@@ -518,9 +518,9 @@ text ‹The learnt clause allocation in Search_Steps' form (‹alloc_ok›), fro
   clauses).›
 lemma srch_alloc_aalloc:
   assumes wf: "arena_wf A" and ok: "Arena.alloc_ok A Ks True"
-  shows "Search_Steps.alloc_ok A (aalloc A Ks True) (of_nat (a_words A)) Ks"
+  shows "Search_Steps.alloc_ok A (aalloc A Ks True) (of_nat (length (a_slots A))) Ks"
 proof -
-  let ?A = "aalloc A Ks True" and ?S = "new_slot A Ks True" and ?r = "of_nat (a_words A) :: 32 word"
+  let ?A = "aalloc A Ks True" and ?S = "new_slot A Ks True" and ?r = "of_nat (length (a_slots A)) :: 32 word"
   have W: "arena_wf ?A" by (rule arena_wf_alloc[OF wf ok])
   have sl: "a_slots ?A = a_slots A @ [?S]" by (simp add: aalloc_def)
   have Sin: "?S ∈ set (a_slots ?A)" using sl by simp
@@ -1079,8 +1079,8 @@ proof -
 qed
 
 definition lg_state :: "cst ⇒ int list ⇒ arena_abs ⇒ 64 word ⇒ cst" where
-  "lg_state c1 Kl A'' ci = clause_bump (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                       (of_nat (a_words (ar c1)))) A'' ci"
+  "lg_state c1 Kl A'' ci = clause_bump (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                       (of_nat (length (a_slots (ar c1))))) A'' ci"
 
 lemma sc_long_spec:
   assumes rep: "solver_rep u p c1" and ir: "irep u lvp Kl" and two: "2 ≤ length Kl"
@@ -1089,9 +1089,9 @@ lemma sc_long_spec:
     and ap: "⋀A' r. Search_Steps.alloc_ok (ar c1) A' r Kl ⟹ attach_pre (srch_push c1 A' r) r"
   shows "sc_long p lvp rp ∙ u ⦃λres t. sstep u p (ptr_span rp) t ∧ (∀x∈ptr_span rp. heap_typing t x = heap_typing u x) ∧
      (∃c'. solver_rep t p c') ∧
-     (res = Exn 0 ∨ (res = Result () ∧ heap_w32 t rp = of_nat (a_words (ar c1)) ∧ Arena.alloc_ok (ar c1) Kl True ∧
-        (∃A'' ci. act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                             (of_nat (a_words (ar c1))))) A'' ∧
+     (res = Exn 0 ∨ (res = Result () ∧ heap_w32 t rp = of_nat (length (a_slots (ar c1))) ∧ Arena.alloc_ok (ar c1) Kl True ∧
+        (∃A'' ci. act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                             (of_nat (length (a_slots (ar c1)))))) A'' ∧
                   solver_rep t p (lg_state c1 Kl A'' ci))))⦄"
 proof -
   note R = irep_rep[OF ir]
@@ -1105,7 +1105,7 @@ proof -
     show "¬ MsIntVec_C.size_C (heap_MsIntVec_C u lvp) < 2" using l two by (simp add: word_less_nat_alt)
   qed
   have dr: "ptr_span rp ∩ sfp u p = {}" using xr by (auto simp: xloc_def)
-  let ?r = "of_nat (a_words (ar c1)) :: 32 word"
+  let ?r = "of_nat (length (a_slots (ar c1))) :: 32 word"
   let ?A' = "aalloc (ar c1) Kl True"
   let ?c2 = "srch_push c1 ?A' ?r"
   let ?c3 = "attach_eff ?c2 ?r"
@@ -1118,7 +1118,7 @@ proof -
     proof (elim disjE conjE)
       assume rr: "res = Result 1" and ok: "Arena.alloc_ok (ar c1) (map sint (map word_of_int Kl :: 32 word list)) ((1::8 word) ≠ 0)"
         and r1: "solver_rep t1 p (c1⦇ar := aalloc (ar c1) (map sint (map word_of_int Kl :: 32 word list)) ((1::8 word) ≠ 0)⦈)"
-        and hv: "heap_w32 t1 rp = of_nat (a_words (ar c1))" and ty1: "∀x∈ptr_span rp. heap_typing t1 x = heap_typing u x"
+        and hv: "heap_w32 t1 rp = of_nat (length (a_slots (ar c1)))" and ty1: "∀x∈ptr_span rp. heap_typing t1 x = heap_typing u x"
         and st1: "sstep u p (ptr_span rp) t1"
       have ok': "Arena.alloc_ok (ar c1) Kl True" using ok ms by simp
       have r1': "solver_rep t1 p (c1⦇ar := ?A'⦈)" using r1 ms by simp
@@ -1271,10 +1271,10 @@ lemma sc_rs_spec:
     and U: "length Kl = 1 ⟹ SL F0 A (enq c1 (hd Kl) cref_undef)"
     and Lg: "length Kl ≠ 1 ⟹ 2 ≤ length Kl ∧ arena_wf (ar c1) ∧
               (∀A' r. Search_Steps.alloc_ok (ar c1) A' r Kl ⟶ attach_pre (srch_push c1 A' r) r) ∧
-              (∀A'' ci. Search_Steps.alloc_ok (ar c1) (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))) Kl ⟶
-                        act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                             (of_nat (a_words (ar c1))))) A'' ⟶
-                        SL F0 A (enq (lg_state c1 Kl A'' ci) (hd Kl) (of_nat (a_words (ar c1)))))"
+              (∀A'' ci. Search_Steps.alloc_ok (ar c1) (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))) Kl ⟶
+                        act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                             (of_nat (length (a_slots (ar c1)))))) A'' ⟶
+                        SL F0 A (enq (lg_state c1 Kl A'' ci) (hd Kl) (of_nat (length (a_slots (ar c1))))))"
   shows "sc_rs p lvp rp ∙ u ⦃λr t. sstep u p (ptr_span rp) t ∧ (∀x∈ptr_span rp. heap_typing t x = heap_typing u x) ∧
      (∃c'. solver_rep t p c') ∧
      (r = Result 0 ∨ (r = Result 1 ∧ (∃e c'. solver_rep t p c' ∧ SL F0 A e ∧ sc_eff e c' ∧ tlim e = tlim c1 ∧
@@ -1316,10 +1316,10 @@ proof -
     case False
     obtain two: "2 ≤ length Kl" and aw: "arena_wf (ar c1)"
       and ap: "⋀A' r. Search_Steps.alloc_ok (ar c1) A' r Kl ⟹ attach_pre (srch_push c1 A' r) r"
-      and sls: "⋀A'' ci. Search_Steps.alloc_ok (ar c1) (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))) Kl ⟹
-                        act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                             (of_nat (a_words (ar c1))))) A'' ⟹
-                        SL F0 A (enq (lg_state c1 Kl A'' ci) (hd Kl) (of_nat (a_words (ar c1))))"
+      and sls: "⋀A'' ci. Search_Steps.alloc_ok (ar c1) (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))) Kl ⟹
+                        act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                             (of_nat (length (a_slots (ar c1)))))) A'' ⟹
+                        SL F0 A (enq (lg_state c1 Kl A'' ci) (hd Kl) (of_nat (length (a_slots (ar c1)))))"
       using Lg[OF False] by blast
     show ?thesis
       unfolding sc_rs_def
@@ -1334,14 +1334,14 @@ proof -
         show ?thesis using st1 ty1 ex1 rr by simp
       next
         assume st1: "sstep u p (ptr_span rp) t1" and ty1: "∀x∈ptr_span rp. heap_typing t1 x = heap_typing u x"
-          and rr: "r1 = Result ()" and hv: "heap_w32 t1 rp = of_nat (a_words (ar c1))"
+          and rr: "r1 = Result ()" and hv: "heap_w32 t1 rp = of_nat (length (a_slots (ar c1)))"
           and okA: "Arena.alloc_ok (ar c1) Kl True"
-          and EX: "∃A'' ci. act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                             (of_nat (a_words (ar c1))))) A'' ∧ solver_rep t1 p (lg_state c1 Kl A'' ci)"
-        obtain A'' ci where ae: "act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (a_words (ar c1))))
-                                             (of_nat (a_words (ar c1))))) A''"
+          and EX: "∃A'' ci. act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                             (of_nat (length (a_slots (ar c1)))))) A'' ∧ solver_rep t1 p (lg_state c1 Kl A'' ci)"
+        obtain A'' ci where ae: "act_equiv (ar (attach_eff (srch_push c1 (aalloc (ar c1) Kl True) (of_nat (length (a_slots (ar c1)))))
+                                             (of_nat (length (a_slots (ar c1)))))) A''"
           and r1: "solver_rep t1 p (lg_state c1 Kl A'' ci)" using EX by blast
-        let ?l = "lg_state c1 Kl A'' ci" and ?r = "of_nat (a_words (ar c1)) :: 32 word"
+        let ?l = "lg_state c1 Kl A'' ci" and ?r = "of_nat (length (a_slots (ar c1))) :: 32 word"
         note sl = sls[OF srch_alloc_aalloc[OF aw okA] ae, of ci]
         note E = SL_enq_pre[OF sl]
         have st1': "sstep t1 p {} t1" by simp
@@ -1444,11 +1444,11 @@ lemma learn_branch_facts:
        (∀A' r. Search_Steps.alloc_ok (ar (cancel ca bj H IX)) A' r Kl ⟶
                attach_pre (srch_push (cancel ca bj H IX) A' r) r) ∧
        (∀A'' ci. Search_Steps.alloc_ok (ar (cancel ca bj H IX)) (aalloc (ar (cancel ca bj H IX)) Kl True)
-                   (of_nat (a_words (ar (cancel ca bj H IX)))) Kl ⟶
+                   (of_nat (length (a_slots (ar (cancel ca bj H IX))))) Kl ⟶
           act_equiv (ar (attach_eff (srch_push (cancel ca bj H IX) (aalloc (ar (cancel ca bj H IX)) Kl True)
-                                       (of_nat (a_words (ar (cancel ca bj H IX)))))
-                        (of_nat (a_words (ar (cancel ca bj H IX)))))) A'' ⟶
-          SL F0 A (enq (lg_state (cancel ca bj H IX) Kl A'' ci) (hd Kl) (of_nat (a_words (ar (cancel ca bj H IX))))))"
+                                       (of_nat (length (a_slots (ar (cancel ca bj H IX))))))
+                        (of_nat (length (a_slots (ar (cancel ca bj H IX))))))) A'' ⟶
+          SL F0 A (enq (lg_state (cancel ca bj H IX) Kl A'' ci) (hd Kl) (of_nat (length (a_slots (ar (cancel ca bj H IX)))))))"
     "tlim (cancel ca bj H IX) = take bj (tlim cs)" "rnd_pol (cfg (cancel ca bj H IX)) = rnd_pol (cfg cs)"
     "learntsize_adjust_cnt (ctr (cancel ca bj H IX)) = learntsize_adjust_cnt (ctr cs)"
     "hooks (cancel ca bj H IX) = hooks cs" "nat (tlim cs ! bj) ≤ length (trail (cancel ca bj H IX))"
@@ -1486,11 +1486,11 @@ proof -
        (∀A' r. Search_Steps.alloc_ok (ar (cancel ca bj H IX)) A' r Kl ⟶
                attach_pre (srch_push (cancel ca bj H IX) A' r) r) ∧
        (∀A'' ci. Search_Steps.alloc_ok (ar (cancel ca bj H IX)) (aalloc (ar (cancel ca bj H IX)) Kl True)
-                   (of_nat (a_words (ar (cancel ca bj H IX)))) Kl ⟶
+                   (of_nat (length (a_slots (ar (cancel ca bj H IX))))) Kl ⟶
           act_equiv (ar (attach_eff (srch_push (cancel ca bj H IX) (aalloc (ar (cancel ca bj H IX)) Kl True)
-                                       (of_nat (a_words (ar (cancel ca bj H IX)))))
-                        (of_nat (a_words (ar (cancel ca bj H IX)))))) A'' ⟶
-          SL F0 A (enq (lg_state (cancel ca bj H IX) Kl A'' ci) (hd Kl) (of_nat (a_words (ar (cancel ca bj H IX))))))"
+                                       (of_nat (length (a_slots (ar (cancel ca bj H IX))))))
+                        (of_nat (length (a_slots (ar (cancel ca bj H IX))))))) A'' ⟶
+          SL F0 A (enq (lg_state (cancel ca bj H IX) Kl A'' ci) (hd Kl) (of_nat (length (a_slots (ar (cancel ca bj H IX)))))))"
     using two aw srch_push_attach_pre[OF LL(1) _ la] srch_conflict_long(1)[OF cm pf fr w9 lo two hp]
     by (auto simp: lg_state_def)
 qed

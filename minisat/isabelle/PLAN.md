@@ -1,10 +1,11 @@
 # Isabelle/AutoCorres2 verification plan for the MiniSAT C port
 
-Status (2026-11-28): **core solver, simplifier (default turn-off configuration)
+
+Status (2026-11-29): **core solver, simplifier (default turn-off configuration)
 and C API wrappers verified end to end in Isabelle/AutoCorres2**: every
 reachable function of the unified translation unit
 (`isabelle/core/core_all.c.in` → `isabelle/core/core.c`, sha256
-`29be49088d7af0aae2a0fa094aad2382cfb248582f8d04b0cfc410863fffa811`) has a
+`b94895e3c3b5dd1a57cfd5e1e842792145922dbfe66c77ccf89ece19d14557cd`) has a
 total C-level spec, composed into `Top2.client_safe_and_sound_full` (core
 solver), `Simp_Top2.simp_client_safe_and_sound_full` (simplifying solver, in
 `core_global_addresses`), and the 35 C API specs in `Api_Access.thy`,
@@ -18,6 +19,146 @@ non-default simplifier flags (`use_asymm`, `use_rcheck`, `ms_simp_substitute`,
 `turn_off = 0`); see `verification/TRUST.md`. Batch build:
 `sh scripts/check_isabelle.sh` builds all 136 theories of session `MiniSat_AC2`
 and runs `scripts/audit_isabelle.sh`.
+
+## Native performance
+
+The original C port stores each clause in a slot with a separately owned
+literal vector. Upstream C++ stores clauses in a packed region and gets the
+clause address directly from its word offset. The initial C port kept the logical
+word offset and searched the slot table. In a sampling run on a 240-variable
+random 3-SAT instance, the two arena getter functions accounted for 31% of
+samples. Literal evaluation alone accounted for another 15%.
+
+The previous arena narrowed a base and span on each probe. The span update was
+independent of the probe result. The final equality check recognized exact
+allocation starts, including deferred frees, and rejected interior offsets.
+
+Release timings on ARM64 with Apple Clang 21 are medians of three process CPU
+times, including parsing and preprocessing. The C builds use `-O2`. The
+local upstream C++ build uses its `-O3 -DNDEBUG` release flags with two Darwin
+build fixes (the `mkLit` default argument and the peak-memory reporter). Exit
+status and decision, conflict and propagation counts matched within each row.
+
+| Workload and CLI | Upstream C++ | Initial C (`8e5eee7`) | Previous C | Updated C |
+|---|---:|---:|---:|---:|
+| Random 3-SAT, 240 vars / 1,020 clauses, seed 5, core | 0.860 s | 4.138 s | 4.121 s | 2.733 s |
+| Same instance, simplifying | 0.039 s | 0.168 s | 0.169 s | 0.111 s |
+| Pigeonhole, nine pigeons and eight holes, core | 0.126 s | 0.499 s | 0.510 s | 0.307 s |
+| Local corpus `mc2026_track1_019`, simplifying | 0.016 s | 0.077 s | 0.082 s | 0.061 s |
+| Local corpus `mc2026_track1_129`, simplifying | 0.027 s | 0.336 s | 0.320 s | 0.205 s |
+
+For the random instance, each clause draws three distinct variables using
+Python's `random.Random(5).sample(range(1, 241), 3)`, then draws their signs
+with `choice([-1, 1])` from the same generator. For pigeonhole, emit one
+at-least-one clause per pigeon, then pairwise exclusion clauses per hole in
+ascending pigeon order.
+
+The initial C timing already contains most of the gap to C++. ThinLTO alone
+reduced the 240-variable core run from 4.121 s to 3.208 s. The arena change
+reduced it further to 2.733 s. A targeted run with 50,000 variable eliminations
+and one resolvent each gave 0.073 s with the A13 scratch copy, versus 0.075 s
+with a temporary direct call. That benchmark showed no measurable gain from
+removing the copy.
+
+An experimental build using slot numbers as clause references isolated the
+remaining lookup cost. In one matched core run on the 240-variable case, it
+used 1.07 s of CPU time alongside 2.60 s for the updated C build and 0.88 s
+for C++. The simplifying run on local instance 129 gave medians of 0.032 s,
+0.174 s and 0.021 s, respectively. The experiment changes the numeric
+reference representation. Those measurements predate the C change to
+direct slot references.
+
+### Runtime parity audit
+
+The largest measured regression was clause lookup. Upstream indexes its
+packed region by word offset in constant time. The earlier C port
+binary-searched the slot table, then followed a separate literal-vector
+pointer. This lookup cost recurred on blocker misses, watch and occurrence cleanup, reason walks,
+learned-clause sorting, subsumption, elimination, and GC. Several operations
+look up a reference they already resolved. For example, enqueue validates a
+reason already found by propagation, clause attach and detach look up the
+clause twice, and GC separately checks and resolves forwarding information.
+[Upstream clause allocator and occurrence lists](https://github.com/niklasso/minisat/blob/releases/2.2.0/core/SolverTypes.h)
+
+The following process CPU times and peak RSS are medians of five runs on
+ARM64 with Apple Clang 21. The order of binaries varied across runs. The C
+baseline used the source-policy CLI, `-O2`, and ThinLTO. The slot experiment
+changed allocation to return the slot number and lookup to check it against
+the slot count. It retained the same clause storage and logical word and
+waste accounting. All variants agreed on exit status, restarts, conflicts,
+decisions, and propagations for every workload. Those counts measure search
+work and do not measure preprocessing work.
+
+| Workload | C++ CPU | Binary-search C CPU | Direct slots CPU | Peak RSS C++ / binary-search C / direct slots |
+|---|---:|---:|---:|---:|
+| Core, random 3-SAT, 240 variables, seed 5 | 0.624 s | 1.717 s | 0.728 s | 2.8 / 3.8 / 3.6 MiB |
+| Core, random 3-SAT, 250 variables, seed 16 | 0.019 s | 0.045 s | 0.022 s | 2.1 / 2.7 / 2.6 MiB |
+| Core, nine pigeons and eight holes | 0.094 s | 0.213 s | 0.106 s | 2.0 / 2.5 / 2.3 MiB |
+| Simplifying, nine pigeons and eight holes | 0.183 s | 0.417 s | 0.205 s | 2.2 / 2.6 / 2.6 MiB |
+| Core, 200,000-variable implication chain starting with a unit | 0.012 s | 0.015 s | 0.016 s | 21.5 / 30.2 / 30.1 MiB |
+| Core, 200,000 positive consecutive-variable binary clauses | 0.016 s | 0.046 s | 0.030 s | 27.4 / 70.7 / 66.1 MiB |
+| Core, 450,000 positive ternary clauses on 100,000 variables | 0.053 s | 0.160 s | 0.102 s | 34.4 / 66.6 / 65.8 MiB |
+| Simplifying, same positive ternary formula | 0.253 s | 2.364 s | 0.549 s | 66.1 / 120.8 / 120.5 MiB |
+| Simplifying, local MC2026 instance 019 | 0.010 s | 0.030 s | 0.013 s | 5.1 / 7.2 / 7.2 MiB |
+| Simplifying, local MC2026 instance 129 | 0.014 s | 0.105 s | 0.021 s | 5.7 / 11.0 / 10.9 MiB |
+
+The seed-16 formula uses the same generator as seed 5, with 250 variables
+and 1,065 clauses. The implication chain consists of `(1)` and
+`(-i, i+1)` for `i = 1 .. 199999`. The positive binary case uses
+`(i, i+1)` for `i = 1 .. 200000`. The positive ternary case samples each
+clause with `random.Random(918).sample(range(1, 100001), 3)`, reusing one
+generator. Rebuilding the C baseline at `-O3` and keeping ThinLTO gave
+comparable times. Keeping the first watched literal's value across the
+replacement scan in the direct-slot build did not give a consistent gain.
+
+The remaining differences, in addition to repeated clause lookup, are:
+
+| Area | C-port cost relative to upstream |
+|---|---|
+| Clause allocation and locality | Each clause occupies a 64-byte `MsAllocation` on LP64, plus a separately allocated, even-capacity vector of 32-bit literals. Upstream uses a 4-byte header, exact literal words, and at most one extra word, all in the same region. The C port validates literals before copying and initializes both extra fields. This layout remains in the direct-slot build. |
+| Garbage collection | Upstream reserves the estimated live region size once. The C target starts empty, grows its slot table geometrically, allocates every copied literal vector separately, and frees each old vector individually. Many roots share a clause, so checking the forwarding field repeatedly also magnifies lookup cost. [Upstream core GC](https://github.com/niklasso/minisat/blob/releases/2.2.0/core/Solver.cc) |
+| Assignment and watch state | `assigns`, `polarity`, `decision`, and `seen` use 4-byte elements in C and 1-byte elements upstream. C separates reasons and levels, which upstream stores in one variable record. C watch and occurrence lists each use a 32-byte record on LP64, compared with a 16-byte vector and a byte in a separate dirty array upstream. The watcher itself is 8 bytes in both. [Upstream solver state](https://github.com/niklasso/minisat/blob/releases/2.2.0/core/Solver.h) |
+| Propagation and conflict analysis | The watched-literal and conflict algorithms are retained. The C hot path adds literal, vector, reason, and capacity checks that upstream derives from invariants or checks with assertions. C also computes the first watch's value even when its blocker comparison could short-circuit. ThinLTO reduces cross-module calls through literal and numeric wrappers. [Upstream core search](https://github.com/niklasso/minisat/blob/releases/2.2.0/core/Solver.cc) |
+| Branch and elimination heaps | C uses an indirect comparator where C++ specializes the heap template. C heap rebuild copies the candidate and reverse-index arrays into fresh buffers before installing them. Upstream reuses the heap's arrays. [Upstream heap](https://github.com/niklasso/minisat/blob/releases/2.2.0/mtl/Heap.h) |
+| Simplification and incremental insertion | The C merge and merge-size scans add premise, literal, and counter checks. Their nested scans and the subsumption candidate search also exist upstream. The A13 proof rewrite and the convenience add wrappers allocate a temporary vector and copy the input and the processed result. DIMACS insertion calls the in-place add path, so the wrapper copies do not explain the CLI measurements. [Upstream simplifier](https://github.com/niklasso/minisat/blob/releases/2.2.0/simp/SimpSolver.cc) |
+| DIMACS I/O | The C parser adds per-byte position, failure and consumption checks and per-digit overflow checks. Both versions use a 1 MiB input buffer. Export repeats checked clause lookups and emits formatted fragments through the output callback. I/O is included in the end-to-end measurements and was not timed separately here. [Upstream parser](https://github.com/niklasso/minisat/blob/releases/2.2.0/utils/ParseUtils.h) |
+| Native arena adapters | `ms_arena_reference_of` now computes the candidate slot from the byte address and confirms pointer identity. `ms_arena_relocation` and `ms_arena_mark_relocated` now use the exact arena getter. These replace three linear scans in compatibility APIs outside the parsed translation unit. They do not run in the solver's normal GC or search paths. |
+
+The C solver now uses direct lookup with arena-local slot indices, which
+changes the numeric references exposed by the C API. Its arena invariants
+identify each reference by its position in the slot table. The fresh
+reference in `aalloc` is the old slot count. The aggregate word and waste
+equations are independent of slot numbering, and GC uses one relocation
+map for all references to each clause.
+
+The standalone release build reproduced the speedup. The table reports
+median process CPU time from seven interleaved runs.
+
+| Workload | C++ | Binary-search C | Direct-slot release C |
+|---|---:|---:|---:|
+| Core, 240-variable 3-SAT | 0.884 s | 2.839 s | 1.125 s |
+| Core, nine pigeons and eight holes | 0.139 s | 0.344 s | 0.174 s |
+| Simplifying, 450,000 positive ternary clauses | 0.547 s | 4.505 s | 0.922 s |
+| Simplifying, local MC2026 instance 129 | 0.015 s | 0.114 s | 0.024 s |
+
+Exit status and all four search counters matched on each workload.
+
+An experiment pooled literal storage in blocks of 16,384 words while
+retaining the existing clause slots. On the large simplifying workload,
+pooling reduced median CPU time from 0.676 s to 0.633 s and peak RSS from
+120.3 MiB to 114.8 MiB. C++ used 0.349 s and 66.8 MiB in the same run.
+The pool removes the individual literal allocation calls, but the slots
+still occupy 64 bytes each. Pooling alone recovered a small part of the
+remaining gap.
+
+A packed region with explicit word accessors could restore upstream locality
+and its numeric word offsets while retaining direct indexing. The ownership
+proof must replace the per-clause literal-vector footprints with disjoint slices of one typed
+region and connect clause reads and updates to those slices. Use the solver
+invariants to prove exact starts for internal accesses, and preserve exact
+start checks at the public boundary. Verify relocation of aliased roots,
+strengthening without changing neighboring offsets, allocation failure, and
+release before repinning the parsed C and rebuilding the full session.
 
 ## Route (decided 2026-11-19)
 
@@ -48,9 +189,8 @@ Pinned inputs: Isabelle2026, local AFP checkout
    `MsReal { uint64_t bits; }`. Its specs in Isabelle only frame the heap and
    return *some* value; soundness does not depend on the heuristic. The float
    unit is outside the verified boundary and listed in TRUST.md.
-   Performance: the hot comparison is already an out-of-line function-pointer
-   call (`minisat_heap.c`); build with `-flto` and benchmark before/after
-   (same answers and identical decision/conflict counts expected).
+   Release CLIs use ThinLTO to inline hot calls across source files, including
+   literal evaluation and calls into the float unit.
    Status: done. `c/minisat_real.{h,c}` (value-level ops, exact literal bit
    patterns, fused `a +/- b*c` kept as single expressions to match the
    target's FP contraction), `c/minisat_real_native.h` (double/float

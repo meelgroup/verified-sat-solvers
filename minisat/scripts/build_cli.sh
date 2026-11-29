@@ -3,7 +3,9 @@ set -eu
 cd "$(dirname "$0")/.."
 task_cli_suffix=""
 task_cli_objects="build/cli"
-task_cli_flags=""
+# Inline hot cross-module operations in release builds, including literal
+# evaluation and the opaque floating-point wrappers.
+task_cli_flags="-flto=thin"
 if [ "${MS_CLI_SANITIZE:-0}" = 1 ]; then
     task_cli_suffix="-asan"
     task_cli_objects="build/cli-asan"

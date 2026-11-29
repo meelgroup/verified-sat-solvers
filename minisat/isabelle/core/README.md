@@ -1,6 +1,7 @@
 # AutoCorres2 base theory of the MiniSAT C translation unit
 
-Status (2026-11-28): **verified end to end in PIDE and by reproducible batch
+
+Status (2026-11-29): **verified end to end by the reproducible batch
 build (`MiniSat_AC2`, `isabelle/build.log`, `isabelle/audit.log`)**. The
 unified translation unit covers **core solver + simplifier
 (`c/minisat_simp.c`) + C API wrappers (`c/minisat_api.c`)**, checked in
@@ -177,11 +178,11 @@ C-port adjustments A11-A13 of `isabelle/SIMP_PLAN.md`; `core.c` and
 
 ```text
 isabelle/core/core_all.c.in      c832f5edf55ba31e183b304931828db17af61fb64d182944d7ef5b75d68ccdad
-isabelle/core/core.c             29be49088d7af0aae2a0fa094aad2382cfb248582f8d04b0cfc410863fffa811
+isabelle/core/core.c             b94895e3c3b5dd1a57cfd5e1e842792145922dbfe66c77ccf89ece19d14557cd
 c/minisat_types.c                dfc4b61afbdbc4e1c250605787fb1f58fd3c0bb64f28ab3f59dbfc2483074281
 c/minisat_vec.c                  8f4b710ba613295fcdcae0d5e3c9d7a2679c2f8c48e680ad4d988d31362971df
 c/minisat_typed_vec.c            09fcf65e6d08fee106fa419cee4782183dd0f5fc59289aebf9033f2470f5078a
-c/minisat_arena.c                fc99563f9ef24665db5ac98ab78a6e883cf7c4dd74c4990a6a8ee105ae25e36a
+c/minisat_arena.c                b7624959a28b23d96e9284a4b3adf52f3dca9ab4b964ccd32da0ae8fecd25795
 c/minisat_clause.c               c128a836392e57ca4d4f4683703f4693138a756fb81430c4ca58976005ad1ba2
 c/minisat_heap.c                 c265a04810c7cf2bc18bcfa7faef2024fc38b69b599e8c5a3bb75e5c211f7b74
 c/minisat_queue.c                c54ade6122a2df3b508b88ef81333a63f31dfb9b8b661ada36b6e195728fb2b4
@@ -193,10 +194,10 @@ c/minisat_gc.c                   b8b4616fbea52cee7a24d4be12ed4043001355eb55f51e8
 c/minisat_maintain.c             8e329d3c69138294f3d12c0886f006c1007504fe881498b98b0e4dd6cc4f7cc1
 c/minisat_input.c                cbdc2ffd2592e3d08da5a0c4af0b5fa22a4b0242d852ee555b66166a55adc2bc
 c/minisat_simp.c                 eed9db2adbf9486cc9531d18bc81033836affa0e9482bbb96db85b0889693ca3
-c/minisat_api.c                  a7b4cc89997e16cd54b6a5e96781d1deba9d50d066c2858bddd0480da43b4b7a
+c/minisat_api.c                  6acb6d65e6404bbe8d7e033213aab35ce4c8c4850e54402f10e2a8fd0ab842b1
 c/minisat_alloc.h                3ccdf586bd677947eaaa8d44da3b21ff3295deb101a994952ca466912c2c7d4c
 c/minisat_api.h                  944d23312934fc9c84bed65d68b230fe7c225a06fff99fa751088c0d3b216347
-c/minisat_arena.h                4d43b91032d04cd4ab14e609f230bda276d0faa3c83596a7ea02b625f47f4ca9
+c/minisat_arena.h                f2573d984385f3dfc825041756ddc7b40a11002300ac22884de36105526485e0
 c/minisat_clause.h               41a48384564da9537042c089c2815aa3ad2617a84a20de849da4c3bf79f7a2ff
 c/minisat_heap.h                 163514d52be7c9a9a1b6ca60f6602b497c49ca4c6fe461af1b0aa65705f0e26e
 c/minisat_internal.h             8c3fef9031a02f86e301c1e179792f21eb39903ad47e16d5c05b5d83e64574dc

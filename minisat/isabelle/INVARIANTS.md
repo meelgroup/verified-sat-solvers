@@ -153,15 +153,15 @@ abstraction ls ≡ fold (λl a. a OR (1 << (nat l div 2 mod 32))) ls 0
 ### 1.4 The arena (clause references → clause records)
 
 The port's arena (`minisat_arena.h:14-31`, `minisat_arena.c`) differs from the
-C++ `RegionAllocator`: it is a sorted table of `MsAllocation` slots, each owning
-its own literal block; a CRef is the logical 32-bit word offset the C++
-allocator would have produced; freed clauses stay readable until the arena is
-released (deferred reclamation, as in C++).
+C++ `RegionAllocator`: it is a table of `MsAllocation` slots, each owning
+its own literal block. A CRef is a 32-bit slot index local to its arena.
+Freed clauses stay readable until the arena is released, as in C++.
+Word accounting for garbage collection remains independent of the index.
 
 ```
 record aslot =
   cl      :: cval
-  ref     :: "32 word"         (* MsAllocation.reference = logical word offset *)
+  ref     :: "32 word"         (* MsAllocation.reference = slot index *)
   aw      :: nat               (* allocated_words *)
   freed   :: bool
   reloced :: bool              (* relocated *)
@@ -210,7 +210,7 @@ owned for `j < count`.)
 
 ```
 arena_wf A ≡
-  (∀j<n. unat (ref (S j)) = (∑k<j. aw (S k)) ∧ aw (S j) = csize (cl (S j))) ∧
+  (∀j<n. unat (ref (S j)) = j ∧ aw (S j) = csize (cl (S j))) ∧
   words A = (∑k<n. aw (S k)) ∧ words A ≤ 2^32 - 1 ∧
   wasted A = (∑k ∈ {k<n. freed (S k)}. csize (cl (S k))) ∧ wasted A ≤ words A ∧
   (∀j<n. xtra (cl (S j)) = (learnt (cl (S j)) ∨ xfield A)) ∧
@@ -220,10 +220,10 @@ arena_wf A ≡
   where S j = slots A ! j, n = length (slots A)
 ```
 
-Consequences used everywhere: references are strictly increasing
-(`aw ≥ 1`), so `arena_index` (binary search) is correct; every reference is
-`< UNDEF` (because `ref + aw ≤ words ≤ 2^32 - 1` and `aw ≥ 1`), so no clause is
-ever confused with `MS_CREF_UNDEF`.
+Each slot accounts for at least one word, so `count ≤ words ≤ 2^32 - 1`.
+Every retained reference is less than `count`, which excludes
+`MS_CREF_UNDEF`. The invariant identifies the slot directly after one
+bounds check.
 
 Derived maps:
 
@@ -889,42 +889,41 @@ defined, returns some bool and leaves the state unchanged`.
 
 These are Layer 1 in PLAN.md but have no solver dependency; listed here.
 
-* **`arena_index(a, r)`** (static, 6-18): pure. Pre `arena_rep s a A`, `arena_wf
-  A`. Returns `idx A r` if `r ∈ refs A`, else `SIZE_MAX`. Loop (9-15):
-  `low ≤ high ≤ n ∧ (∀k<low. ref_k < r) ∧ (∀k. high ≤ k < n ⟶ r ≤ ref_k)`,
-  measure `high - low`. `mid = low + (high-low)/2` has no overflow.
-* **`arena_reserve_slot(a)`** (static, 22-38): `count < cap`: `True, t = s`.
+* **`arena_index(a, r)`** (static, 5-8): pure. Pre `arena_rep s a A`, `arena_wf
+  A`. A single bounds check returns `unat r = idx A r` if `r ∈ refs A`
+  and `SIZE_MAX` otherwise.
+* **`arena_reserve_slot(a)`** (static, 12-28): `count < cap`: `True, t = s`.
   `cap ≥ SIZE_MAX / sizeof(MsAllocation)`: `False`. Else `ms_realloc_allocations`
   to `min(limit, cap + cap/2 + 1)`: success `True`, `arena_rep t a A` with a
   larger table, **all `cpt` pointers into this arena expire**, slot contents
   (including ownership of literal blocks) copied; failure `False, t = s`.
-* **`ms_arena_init(a, x)`** (40-46): `arena_rep t a ⦇slots=[], words=0,
+* **`ms_arena_init(a, x)`** (30-36): `arena_rep t a ⦇slots=[], words=0,
   wasted=0, xfield=x⦈`, `arena_wf`. Frame `ptr_span a`.
-* **`ms_arena_alloc(a, lits, learnt, ref)`** (48-79). Pre: `arena_rep s a A`,
+* **`ms_arena_alloc(a, lits, learnt, ref)`** (38-71). Pre: `arena_rep s a A`,
   `arena_wf A`, `vec_rep s lits ls`, `✓s ref` with `ptr_span ref` disjoint
   from `arena_fp s a` (and from the literal vector's block). `lits` may be the
   literal vector of a slot of `a` (the copy is taken before the table grows,
-  62-67). Let `x = learnt ∨ xfield A`, `w = 1 + |ls| + x`. Post:
-  * `|ls| > 134217727` or `w > 2^32 - 1 - words A` (overflow-checked, 51-56) or
+  52-57). Let `x = learnt ∨ xfield A`, `w = 1 + |ls| + x`. Post:
+  * `|ls| > 134217727` or `w > 2^32 - 1 - words A` (overflow-checked, 41-46) or
     `ms_clause_create` fails (some `l < 0` except the private non-learnt
     extra unit `[-2]`, or allocation) or `arena_reserve_slot` fails:
     `False`, `A` unchanged, `ref` unchanged, every temporary block freed.
-  * otherwise `True`, `ref⟦⟧ = of_nat (words A)`, `arena_rep t a A'`, `arena_wf A'`,
+  * otherwise `True`, `ref⟦⟧ = of_nat (length (slots A))`, `arena_rep t a A'`, `arena_wf A'`,
     `A' = A⦇slots := slots A @ [⦇cl = ⦇lits = ls, learnt, xtra = x, mark = 0,
     act = 0, absw = (if x ∧ ¬learnt then abstraction ls else 0)⦈, ref =
-    words A, aw = w, freed = False, reloced = False, reloc = UNDEF, owner =
+    length (slots A), aw = w, freed = False, reloced = False, reloc = UNDEF, owner =
     NULL⦈], words := words A + w⦈`; the new literal block is fresh.
   * Frame: `arena_fp s a ∪ arena_fp t a ∪ ptr_span ref`. `cpt` pointers expire.
   * Callees `ms_clause_create`, `ms_clause_release`, `arena_reserve_slot`.
-* **`ms_arena_get / ms_arena_get_const(a, r)`** (81-91): pure; returns `cpt s a r`
+* **`ms_arena_get / ms_arena_get_const(a, r)`** (73-83): pure; returns `cpt s a r`
   if `r ∈ refs A`, else `NULL`. Freed clauses are returned (deferred
   reclamation); callers that need a live clause must check.
-* **`ms_arena_relocated(a, r)`** (93-97): pure; `r ∈ refs A ∧ reloced (slot r)`.
-* **`ms_arena_free(a, r)`** (99-111): if `r ∉ refs A ∨ freed ∨ reloced` or
+* **`ms_arena_relocated(a, r)`** (85-89): pure; `r ∈ refs A ∧ reloced (slot r)`.
+* **`ms_arena_free(a, r)`** (91-103): if `r ∉ refs A ∨ freed ∨ reloced` or
   `csize (clause A r) > words - wasted`: `False, t = s`. Else `True`,
   `freed := True`, `wasted += csize (clause A r)`, `arena_wf` preserved.
   Frame: `atab ∪ ptr_span a`.
-* **`ms_arena_reloc(src, refp, tgt)`** (113-141). Pre: `arena_rep` and
+* **`ms_arena_reloc(src, refp, tgt)`** (105-133). Pre: `arena_rep` and
   `arena_wf` of `A` at `src` and `B` at `tgt`, footprints disjoint,
   `✓s refp` disjoint from both footprints (a watcher cell, a reasons cell, or
   a root-vector cell). Let `r = refp⟦⟧`. Post:
@@ -936,15 +935,15 @@ These are Layer 1 in PLAN.md but have no solver dependency; listed here.
     plus a slot holding `lits`, `learnt`, `mark` of the source clause,
     `act` copied iff learnt, `xtra = learnt ∨ xfield B`, abstraction
     recomputed when `xtra ∧ ¬learnt`; source slot gets `reloced := True,
-    reloc := words B, owner := tgt`; `refp⟦⟧ := words B`.
+    reloc := length (slots B), owner := tgt`; `refp⟦⟧ := length (slots B)`.
   * Note: `freed` is **not** checked (as in C++); `solver_wf` guarantees that
     only live clauses are relocated.
-* **`ms_arena_release(a)`** (143-149): pre `arena_rep s a A` (no `arena_wf`
+* **`ms_arena_release(a)`** (135-141): pre `arena_rep s a A` (no `arena_wf`
   needed). Post: every literal block `j < count` and the table freed (table
   entries removed, bytes untyped), `arena_rep t a ⦇[], 0, 0, xfield A⦈`.
-  Loop (145-146): `∀k<i. literal block k freed ∧ vec_rep … []`, blocks
+  Loop (137-138): `∀k<i. literal block k freed ∧ vec_rep … []`, blocks
   `[i, count)` still owned; measure `count - i`. Repeatable.
-* **`ms_arena_move(src, dst)`** (151-158): `src = dst`: no-op. Else
+* **`ms_arena_move(src, dst)`** (143-150): `src = dst`: no-op. Else
   `release(dst)`, `dst := src` (struct copy: ownership moves), `src :=
   empty(xfield src)`.
 * **`ms_clause_calc_abstraction(c)`** (clause.c 3-22): pre `clause_rep s c K`.
@@ -1988,7 +1987,7 @@ Pure-math packages that can start immediately and in parallel:
 
 1. **Places where the C differs from MiniSat C++** (all behaviour-preserving on
    reachable states, or turning C++ UB into an error):
-   * the arena (slot table + per-clause blocks + logical word-offset CRefs,
+   * the arena (slot table + per-clause blocks + arena-local slot indices,
      `minisat_arena.c`) instead of the packed region allocator;
    * `ms_arena_reloc` reuses a recorded relocation only if the owner is the
      same target (`:121-127`);
@@ -2146,7 +2145,7 @@ UB. Stage A: error; Stage B: needs a float assumption.
 variables are stale (`cancel_until` does not reset them, as in C++), and
 garbage collection relocates only reasons of trail variables
 (`minisat_gc.c:16-33`). After a collection a stale `reasons[v]` is an old-arena
-word offset that may coincide with a **different live clause** of the new
+slot index that may coincide with a **different live clause** of the new
 arena. Every current reader checks assignment first (`ms_solver_locked`
 requires `value(c[0]) == TRUE`, `minisat_bcp.c:97`; analysis reads reasons only
 of assigned, level>0 variables), so this is safe; it is memory-safe in any
@@ -2157,7 +2156,7 @@ deliberately says nothing about unassigned variables.
 **D5 (latent hazard, guarded by the invariant).** In `ms_solver_reloc_all`, a
 trail reason that is neither relocated nor locked is left unrelocated
 (`minisat_gc.c:25-31`, as C++); after `ms_arena_move` it would refer into the
-new arena by an old offset (same effect as D4). Under W4 every trail reason is
+new arena by an old slot index (same effect as D4). Under W4 every trail reason is
 locked, so the branch is dead; the GC contract requires W4 as a precondition.
 
 **D6 (contract subtlety).** `ms_solver_remove_clause` on a locked clause

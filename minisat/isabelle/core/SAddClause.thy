@@ -101,29 +101,19 @@ qed
 
 lemma new_ref_fresh_w2:
   assumes wf: "arena_wf' T"
-  shows "(of_nat (a_words T) :: 32 word) ∉ arefs T"
-proof
-  assume "(of_nat (a_words T) :: 32 word) ∈ arefs T"
-  then obtain j where j: "j < length (a_slots T)" "s_ref (a_slots T ! j) = of_nat (a_words T)"
-    by (auto simp: arefs_def in_set_conv_nth)
-  have W: "unat (s_ref (a_slots T ! j)) = sum_list (map s_aw (take j (a_slots T)))"
-    "csize (s_cl (a_slots T ! j)) ≤ s_aw (a_slots T ! j)" "a_words T = sum_list (map s_aw (a_slots T))"
-    "a_words T ≤ 2^32 - 1"
-    using wf j(1) by (simp_all add: arena_wf'_def)
-  have "sum_list (map s_aw (a_slots T)) = sum_list (map s_aw (take j (a_slots T))) + s_aw (a_slots T ! j) +
-          sum_list (map s_aw (drop (Suc j) (a_slots T)))"
-    using j(1) by (metis add.assoc id_take_nth_drop map_append sum_list_append list.map(2) sum_list.Cons)
-  moreover have "0 < s_aw (a_slots T ! j)" using W(2) by (simp add: csize_def)
-  ultimately have lt: "unat (s_ref (a_slots T ! j)) < a_words T" using W by linarith
-  have "unat (of_nat (a_words T) :: 32 word) = a_words T" using W(4) by (simp add: unat_of_nat_eq)
-  then show False using lt j(2) by simp
+  shows "(of_nat (length (a_slots T)) :: 32 word) ∉ arefs T"
+proof -
+  have "a_words T ≤ 2 ^ 32 - 1" using wf by (simp add: arena_wf'_def)
+  then have "length (a_slots T) < 2 ^ 32"
+    using arena_count_le_words_w2[OF wf] by (simp_all; linarith)
+  then show ?thesis by (simp add: arena_arefs_iff_w2[OF wf] unat_of_nat_eq)
 qed
 
 lemma inp_alloc_aalloc_w2:
   assumes wf: "arena_wf' A" and ok: "Arena.alloc_ok A Ks False"
-  shows "inp_alloc_ok' A (aalloc A Ks False) (of_nat (a_words A)) Ks"
+  shows "inp_alloc_ok' A (aalloc A Ks False) (of_nat (length (a_slots A))) Ks"
 proof -
-  let ?A = "aalloc A Ks False" and ?S = "new_slot A Ks False" and ?r = "of_nat (a_words A) :: 32 word"
+  let ?A = "aalloc A Ks False" and ?S = "new_slot A Ks False" and ?r = "of_nat (length (a_slots A)) :: 32 word"
   have W: "arena_wf' ?A" by (rule arena_wf'_alloc[OF wf ok])
   have sl: "a_slots ?A = a_slots A @ [?S]" by (simp add: aalloc_def)
   have Sin: "?S ∈ set (a_slots ?A)" using sl by simp
@@ -414,7 +404,7 @@ proof -
   have ms: "map sint (map word_of_int Ks :: 32 word list) = Ks"
     using ir irange_map_sint[of Ks] by (simp only: irep_def)
   have aw: "arena_wf' (ar cs)" by (rule swf_arena[OF wf])
-  let ?A' = "aalloc (ar cs) Ks False" and ?rr = "of_nat (a_words (ar cs)) :: 32 word"
+  let ?A' = "aalloc (ar cs) Ks False" and ?rr = "of_nat (length (a_slots (ar cs))) :: 32 word"
   have AL: "ms_arena_alloc' (sar p) lp 0 rp ∙ s1 ⦃λr t.
      (r = Result 1 ∧ Arena.alloc_ok (ar cs) Ks False ∧ solver_rep t p (cs⦇ar := ?A'⦈) ∧
         heap_w32 t rp = ?rr ∧ (∀x∈ptr_span rp. heap_typing t x = heap_typing s1 x) ∧ sstep s1 p (ptr_span rp) t) ∨

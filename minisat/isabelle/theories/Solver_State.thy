@@ -64,7 +64,7 @@ definition clause_abstraction :: "int list \<Rightarrow> 32 word" where
 
 record aslot =
   s_cl      :: cval
-  s_ref     :: "32 word"     \<comment> \<open>logical word offset (the CRef)\<close>
+  s_ref     :: "32 word"     \<comment> \<open>arena-local slot index (the CRef)\<close>
   s_aw      :: nat           \<comment> \<open>\<open>allocated_words\<close>\<close>
   s_freed   :: bool
   s_reloced :: bool
@@ -80,7 +80,7 @@ record arena_abs =
 definition arena_wf :: "arena_abs \<Rightarrow> bool" where
   "arena_wf A \<longleftrightarrow>
      (\<forall>j<length (a_slots A).
-        unat (s_ref (a_slots A ! j)) = sum_list (map s_aw (take j (a_slots A))) \<and>
+        unat (s_ref (a_slots A ! j)) = j \<and>
         s_aw (a_slots A ! j) = csize (s_cl (a_slots A ! j))) \<and>
      a_words A = sum_list (map s_aw (a_slots A)) \<and> a_words A \<le> 2^32 - 1 \<and>
      a_wasted A = sum_list (map (csize \<circ> s_cl) (filter s_freed (a_slots A))) \<and>

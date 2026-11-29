@@ -21,20 +21,35 @@ begin
 
 section ‹Pure facts (under ‹arena_wf'›)›
 
-text ‹Copy of ‹arena_ref_lt_undef› (Implication_Graph.thy:205).›
+lemma arena_count_le_words_w2:
+  assumes wf: "arena_wf' A"
+  shows "length (a_slots A) ≤ a_words A"
+proof -
+  have "0 < s_aw s" if mem: "s ∈ set (a_slots A)" for s
+  proof -
+    obtain j where j: "j < length (a_slots A)" "a_slots A ! j = s"
+      using mem unfolding in_set_conv_nth by blast
+    have le: "csize (s_cl (a_slots A ! j)) ≤ s_aw (a_slots A ! j)"
+      using wf j(1) unfolding arena_wf'_def by blast
+    have "0 < csize (s_cl s)" by (simp add: csize_def)
+    also have "csize (s_cl s) ≤ s_aw s" using le j(2) by simp
+    finally show ?thesis .
+  qed
+  then have "length (a_slots A) ≤ sum_list (map s_aw (a_slots A))"
+    by (intro slot_count_le_sum) blast
+  then show ?thesis using wf by (simp add: arena_wf'_def)
+qed
+
+lemma arena_arefs_iff_w2:
+  "arena_wf' A ⟹ r ∈ arefs A ⟷ unat r < length (a_slots A)"
+  by (rule indexed_arefs_iff) (simp add: arena_wf'_def)
 lemma arena_ref_lt_undef_w2:
   assumes "arena_wf' A" "r ∈ arefs A"
   shows "unat r < 2^32 - 1"
 proof -
-  from assms(2) obtain j where j: "j < length (a_slots A)" "r = s_ref (a_slots A ! j)"
-    by (auto simp: arefs_def in_set_conv_nth)
-  have "unat r = sum_list (map s_aw (take j (a_slots A)))"
-       "csize (s_cl (a_slots A ! j)) ≤ s_aw (a_slots A ! j)"
-    using assms(1) j by (auto simp: arena_wf'_def)
-  moreover have "1 ≤ csize (s_cl (a_slots A ! j))" by (simp add: csize_def)
-  moreover note sum_list_take_nth_le[OF j(1), of s_aw]
-  moreover have "sum_list (map s_aw (a_slots A)) ≤ 2^32 - 1"
-    using assms(1) by (auto simp: arena_wf'_def)
+  have "unat r < length (a_slots A)" using assms by (simp add: arena_arefs_iff_w2)
+  moreover have "length (a_slots A) ≤ a_words A" by (rule arena_count_le_words_w2[OF assms(1)])
+  moreover have "a_words A ≤ 2^32 - 1" using assms(1) by (simp add: arena_wf'_def)
   ultimately show ?thesis by linarith
 qed
 
@@ -46,19 +61,7 @@ text ‹Copy of ‹arena_ref_mono› (Implication_Graph.thy:225).›
 lemma arena_ref_mono_w2:
   assumes "arena_wf' A" "j < k" "k < length (a_slots A)"
   shows "unat (s_ref (a_slots A ! j)) < unat (s_ref (a_slots A ! k))"
-proof -
-  have j: "j < length (a_slots A)" using assms by simp
-  have "unat (s_ref (a_slots A ! j)) = sum_list (map s_aw (take j (a_slots A)))"
-       "csize (s_cl (a_slots A ! j)) ≤ s_aw (a_slots A ! j)"
-       "unat (s_ref (a_slots A ! k)) = sum_list (map s_aw (take k (a_slots A)))"
-    using assms(1) j assms(3) by (auto simp: arena_wf'_def)
-  moreover have "1 ≤ csize (s_cl (a_slots A ! j))" by (simp add: csize_def)
-  moreover have "take (Suc j) (a_slots A) = take j (a_slots A) @ [a_slots A ! j]"
-    using j by (simp add: take_Suc_conv_app_nth)
-  moreover have "sum_list (map s_aw (take (Suc j) (a_slots A))) ≤ sum_list (map s_aw (take k (a_slots A)))"
-    using assms(2) by (intro sum_list_take_mono) simp
-  ultimately show ?thesis by (simp; linarith?)
-qed
+  using assms by (auto simp: arena_wf'_def)
 
 text ‹Copy of ‹arena_refs_distinct› (Implication_Graph.thy:242).›
 lemma arena_refs_distinct_w2:
@@ -264,7 +267,10 @@ proof -
     "a_wasted A ≤ sum_list (map s_aw (filter s_freed (a_slots A)))"
     using wf by (simp_all add: arena_wf'_def)
   have bnd: "a_words A + csize ?cv ≤ 2^32 - 1" using ok by (simp add: alloc_ok_def)
-  have ur: "unat (s_ref ?S) = a_words A" using bnd by (simp add: new_slot_def unat_of_nat_eq)
+  have count: "length (a_slots A) < 2 ^ 32"
+    using arena_count_le_words_w2[OF wf] bnd by (simp_all; linarith)
+  have ur: "unat (s_ref ?S) = length (a_slots A)"
+    using count by (simp add: new_slot_def unat_of_nat_eq)
   have abs: "c_xtra ?cv ∧ ¬ c_learnt ?cv ∧ (∀l∈set (c_lits ?cv). 0 ≤ l) ⟶ c_absw ?cv = clause_abstraction (c_lits ?cv)"
     by (auto simp: new_clause_def absw_of_def)
   have len: "length (c_lits ?cv) ≤ ms_clause_max_lits" using ok by (simp add: alloc_ok_def new_clause_def)
@@ -273,7 +279,7 @@ proof -
     unfolding arena_wf'_def
   proof (intro conjI)
     show "∀j<length (a_slots (aalloc A L lr)).
-        unat (s_ref (a_slots (aalloc A L lr) ! j)) = sum_list (map s_aw (take j (a_slots (aalloc A L lr)))) ∧
+        unat (s_ref (a_slots (aalloc A L lr) ! j)) = j ∧
         csize (s_cl (a_slots (aalloc A L lr) ! j)) ≤ s_aw (a_slots (aalloc A L lr) ! j)"
       using wf ur wa(1) by (auto simp: arena_wf'_def aalloc_def nth_append less_Suc_eq new_slot_def)
     show "a_words (aalloc A L lr) = sum_list (map s_aw (a_slots (aalloc A L lr)))"
@@ -306,140 +312,11 @@ qed
 
 section ‹Arena access (under ‹arena_wf'›)›
 
-text ‹Copy of ‹arena_index'_spec› (Arena.thy:475).›
 lemma arena_index'_spec_w2:
   assumes rep: "arena_rep s a A" and wf: "arena_wf' A"
   shows "arena_index' a r s = Some (if r ∈ arefs A then of_nat (aidx A r) else 0xFFFFFFFFFFFFFFFF)"
-proof -
-  let ?n = "length (a_slots A)"
-  let ?R = "λk. s_ref (a_slots A ! k)"
-  have cnt: "unat (count_C (heap_MsArena_C s a)) = ?n" using arena_rep_count[OF rep] by simp
-  have cap: "?n ≤ unat (MsArena_C.capacity_C (heap_MsArena_C s a))" by (rule arena_rep_cap[OF rep])
-  have va: "IS_VALID(MsArena_C) s a" by (rule arena_rep_valid[OF rep])
-  have vc: "⋀w::64 word. unat w < ?n ⟹ IS_VALID(MsAllocation_C) s (aslots s a +⇩p uint w)"
-    using arena_cell_valid[OF rep] cap by (simp only: uint_nat)
-  have rc: "⋀w::64 word. unat w < ?n ⟹
-      MsAllocation_C.reference_C (heap_MsAllocation_C s (aslots s a +⇩p uint w)) = ?R (unat w)"
-    using arena_slot_ref[OF rep] by (simp only: uint_nat)
-  have mono: "⋀j k. j < k ⟹ k < ?n ⟹ unat (?R j) < unat (?R k)" by (rule arena_ref_mono_w2[OF wf])
-  have nlt: "?n < 2 ^ 64" using cnt unat_lt2p[of "count_C (heap_MsArena_C s a)"] by simp
-  define I where "I = (λ(hi::64 word, lo::64 word) (t::lifted_globals). t = s ∧ lo ≤ hi ∧ unat hi ≤ ?n ∧
-       (∀k<unat lo. unat (?R k) < unat r) ∧ (∀k. unat hi ≤ k ⟶ k < ?n ⟶ unat r ≤ unat (?R k)))"
-  define v0 where "v0 = (if r ∈ arefs A then of_nat (aidx A r) else (0xFFFFFFFFFFFFFFFF :: 64 word))"
-  have fin: "⋀hi lo. I (hi, lo) s ⟹ ¬ lo < hi ⟹
-      (if lo < count_C (heap_MsArena_C s a) ∧
-          MsAllocation_C.reference_C (heap_MsAllocation_C s (aslots s a +⇩p uint lo)) = r
-       then lo else 0xFFFFFFFFFFFFFFFF) = v0"
-  proof -
-    fix hi lo assume i: "I (hi, lo) s" and nl: "¬ lo < hi"
-    have lh: "lo = hi" using i nl by (simp add: I_def)
-    have lt: "(lo < count_C (heap_MsArena_C s a)) = (unat lo < ?n)" using cnt by (simp add: word_less_nat_alt)
-    show "?thesis hi lo"
-    proof (cases "unat lo < ?n ∧ ?R (unat lo) = r")
-      case True
-      then have "r ∈ arefs A" by (auto simp: arefs_def)
-      moreover have "aidx A r = unat lo" using aidx_eq_w2[OF wf] True by blast
-      ultimately show ?thesis using True lt rc[of lo] by (simp add: v0_def)
-    next
-      case False
-      have "r ∉ arefs A"
-      proof
-        assume "r ∈ arefs A"
-        then obtain j where j: "j < ?n" "?R j = r" by (auto simp: arefs_def in_set_conv_nth)
-        have "¬ j < unat lo" using i j lh by (auto simp: I_def)
-        moreover have "unat r ≤ unat (?R (unat lo))" if "unat lo < ?n" using i lh that by (auto simp: I_def)
-        ultimately show False using False j mono[of "unat lo" j]
-          by (cases "j = unat lo") fastforce+
-      qed
-      then show ?thesis using False lt rc[of lo] by (auto simp: v0_def)
-    qed
-  qed
-  have "gets_the (arena_index' a r) ∙ s ⦃λx t. x = Result v0⦄"
-    unfolding arena_index'_def
-    apply (simp only: TypeStrengthen.gets_the_obind TypeStrengthen.gets_the_oguard TypeStrengthen.gets_the_ogets
-                      Refines_Spec.gets_the_ocondition Refines_Spec.gets_the_oreturn gets_the_whileLoop[symmetric]
-                      prod.case_distrib[where h=gets_the])
-    apply runs_to_vcg
-     apply (rule va)
-    apply (rule runs_to_whileLoop[where I="λr t. ∃v. r = Result v ∧ I v t" and
-                                        R="measure (λ((hi, lo), t). unat hi - unat lo)"])
-    subgoal by simp
-    subgoal using cnt by (simp add: I_def)
-    subgoal premises q for v t
-    proof -
-      obtain hi lo where v: "v = (hi, lo)" by (cases v)
-      have i: "I (hi, lo) t" and nl: "¬ lo < hi" using q v by auto
-      have ts: "t = s" using i by (simp add: I_def)
-      have lh: "lo = hi" using i nl by (simp add: I_def)
-      have hn: "unat hi ≤ ?n" using i by (simp add: I_def)
-      show ?thesis
-        unfolding v ts
-        apply (simp only: prod.case Result_eq_Result simp_thms all_simps Result_eq_Exception)
-        apply (rule conjI)
-         apply runs_to_vcg
-         using va vc[of lo] cnt lh hn fin[of hi lo] i nl ts apply (auto simp: word_less_nat_alt)
-        done
-    qed
-    subgoal by simp
-    subgoal premises q for v t
-    proof -
-      obtain hi lo where v: "v = (hi, lo)" by (cases v)
-      have i: "I (hi, lo) t" and lt: "lo < hi" using q v by auto
-      have ts: "t = s" using i by (simp add: I_def)
-      have hn: "unat hi ≤ ?n" and lo_r: "∀k<unat lo. unat (?R k) < unat r"
-        and hi_r: "∀k. unat hi ≤ k ⟶ k < ?n ⟶ unat r ≤ unat (?R k)" using i by (auto simp: I_def)
-      let ?m = "lo + (hi - lo) div 2"
-      have um: "unat ?m = unat lo + (unat hi - unat lo) div 2" by (rule unat_mid[OF lt])
-      have ult: "unat lo < unat hi" using lt by (simp add: word_less_nat_alt)
-      have mh: "unat ?m < unat hi" using um ult by simp
-      have mn: "unat ?m < ?n" using mh hn by simp
-      have m1: "unat (?m + 1) = Suc (unat ?m)"
-        using mh unat_lt2p[of hi] by (subst unat_add_lem[THEN iffD1]) simp_all
-      have case1: "unat (?R (unat ?m)) < unat r ⟹ I (hi, ?m + 1) s"
-      proof -
-        assume c: "unat (?R (unat ?m)) < unat r"
-        have "∀k<unat (?m + 1). unat (?R k) < unat r"
-        proof (intro allI impI)
-          fix k assume "k < unat (?m + 1)"
-          then have k: "k ≤ unat ?m" using m1 by simp
-          show "unat (?R k) < unat r"
-          proof (cases "k = unat ?m")
-            case True then show ?thesis using c by simp
-          next
-            case False then have "k < unat ?m" using k by simp
-            then show ?thesis using mono[of k "unat ?m"] mn c by simp
-          qed
-        qed
-        then show ?thesis unfolding I_def using hn hi_r m1 mh by (simp add: word_le_nat_alt)
-      qed
-      have case2: "¬ unat (?R (unat ?m)) < unat r ⟹ I (?m, lo) s"
-      proof -
-        assume c: "¬ unat (?R (unat ?m)) < unat r"
-        have "∀k. unat ?m ≤ k ⟶ k < ?n ⟶ unat r ≤ unat (?R k)"
-        proof (intro allI impI)
-          fix k assume k: "unat ?m ≤ k" "k < ?n"
-          show "unat r ≤ unat (?R k)"
-          proof (cases "k = unat ?m")
-            case True then show ?thesis using c by simp
-          next
-            case False then have "unat ?m < k" using k by simp
-            then show ?thesis using mono[of "unat ?m" k] k c by simp
-          qed
-        qed
-        then show ?thesis unfolding I_def using lo_r um mn by (simp add: word_le_nat_alt)
-      qed
-      have dec: "unat hi - Suc (unat lo + (unat hi - unat lo) div 2) < unat hi - unat lo"
-        using ult mh um by linarith
-      show ?thesis
-        unfolding v ts
-        apply (simp only: prod.case)
-        apply runs_to_vcg
-        using va vc[of ?m] mn case1 case2 rc[of ?m] m1 mh um ult dec
-        by (auto simp: word_less_nat_alt)
-    qed
-    done
-  then show ?thesis by (simp add: runs_to_gets_the_iff v0_def)
-qed
+  apply (rule arena_index'_spec_indexed[OF rep])
+  using wf by (simp add: arena_wf'_def)
 
 text ‹Copy of ‹arena_idx_facts› (Arena.thy:629).›
 lemma arena_idx_facts_w2:
@@ -1746,8 +1623,6 @@ proof -
   have sl: "a_slots ?A = (a_slots A)[?j := ?f (a_slots A ! ?j)]" by (simp add: aupd_def)
   have len: "length (a_slots ?A) = length (a_slots A)" by (simp add: sl)
   have maw: "map s_aw (a_slots ?A) = map s_aw (a_slots A)" by (rule aupd_map) simp
-  have take: "sum_list (map s_aw (take k (a_slots ?A))) = sum_list (map s_aw (take k (a_slots A)))" for k
-    by (metis maw take_map)
   have nth: "a_slots ?A ! k = (if k = ?j then ?f (a_slots A ! ?j) else a_slots A ! k)"
     if "k < length (a_slots A)" for k using that j sl by simp
   have cvj: "s_cl (a_slots A ! ?j) = aclause A r" by (simp add: aclause_def)
@@ -1756,7 +1631,7 @@ proof -
   have set: "set (a_slots ?A) ⊆ insert (?f (a_slots A ! ?j)) (set (a_slots A))"
     using sl by (metis set_update_subset_insert)
   have mem: "a_slots A ! ?j ∈ set (a_slots A)" using j by simp
-  have W: "∀k<length (a_slots A). unat (s_ref (a_slots A ! k)) = sum_list (map s_aw (take k (a_slots A))) ∧
+  have W: "∀k<length (a_slots A). unat (s_ref (a_slots A ! k)) = k ∧
               csize (s_cl (a_slots A ! k)) ≤ s_aw (a_slots A ! k)"
     "a_words A = sum_list (map s_aw (a_slots A))" "a_words A ≤ 2^32 - 1"
     "a_wasted A ≤ a_words A"
@@ -1768,21 +1643,21 @@ proof -
   have WW: "sum_list (map (csize ∘ s_cl) (filter s_freed (a_slots A))) ≤ a_wasted A"
     "a_wasted A ≤ sum_list (map s_aw (filter s_freed (a_slots A)))"
     using wf unfolding arena_wf'_def by blast+
-  have A1: "∀k<length (a_slots ?A). unat (s_ref (a_slots ?A ! k)) = sum_list (map s_aw (take k (a_slots ?A))) ∧
+  have A1: "∀k<length (a_slots ?A). unat (s_ref (a_slots ?A ! k)) = k ∧
               csize (s_cl (a_slots ?A ! k)) ≤ s_aw (a_slots ?A ! k)"
   proof (intro allI impI)
     fix k assume "k < length (a_slots ?A)"
     then have k: "k < length (a_slots A)" using len by simp
-    have o: "unat (s_ref (a_slots A ! k)) = sum_list (map s_aw (take k (a_slots A)))"
+    have o: "unat (s_ref (a_slots A ! k)) = k"
       "csize (s_cl (a_slots A ! k)) ≤ s_aw (a_slots A ! k)" using W(1) k by simp_all
-    show "unat (s_ref (a_slots ?A ! k)) = sum_list (map s_aw (take k (a_slots ?A))) ∧
+    show "unat (s_ref (a_slots ?A ! k)) = k ∧
           csize (s_cl (a_slots ?A ! k)) ≤ s_aw (a_slots ?A ! k)"
     proof (cases "k = ?j")
       case True
       have "csize ?cv ≤ s_aw (a_slots A ! k)" using o(2) csz cvj True by simp
-      then show ?thesis using o(1) nth[OF k] take[of k] True by simp
+      then show ?thesis using o(1) nth[OF k] True by simp
     next
-      case False then show ?thesis using o nth[OF k] take[of k] by simp
+      case False then show ?thesis using o nth[OF k] by simp
     qed
   qed
   have wst1: "sum_list (map (csize ∘ s_cl) (filter s_freed (a_slots ?A))) ≤ a_wasted A"

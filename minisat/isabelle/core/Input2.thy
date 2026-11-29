@@ -938,7 +938,7 @@ proof -
   have ms: "map sint (map word_of_int Ks :: 32 word list) = Ks"
     using ir irange_map_sint[of Ks] by (simp only: irep_def)
   have aw: "arena_wf (ar cs)" using solver_wfD(6)[OF wf] by (simp add: W5_def)
-  let ?A' = "aalloc (ar cs) Ks False" and ?rr = "of_nat (a_words (ar cs)) :: 32 word"
+  let ?A' = "aalloc (ar cs) Ks False" and ?rr = "of_nat (length (a_slots (ar cs))) :: 32 word"
   have AL: "ms_arena_alloc' (sar p) lp 0 rp ∙ s1 ⦃λr t.
      (r = Result 1 ∧ Arena.alloc_ok (ar cs) Ks False ∧ solver_rep t p (cs⦇ar := ?A'⦈) ∧
         heap_w32 t rp = ?rr ∧ (∀x∈ptr_span rp. heap_typing t x = heap_typing s1 x) ∧ sstep s1 p (ptr_span rp) t) ∨

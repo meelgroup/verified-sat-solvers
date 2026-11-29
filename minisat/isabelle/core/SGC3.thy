@@ -157,7 +157,7 @@ proof -
             using G same[OF True] True by (simp_all add: insert_absorb)
         next
           case nR: False
-          let ?n = "of_nat (a_words T) :: 32 word"
+          let ?n = "of_nat (length (a_slots T)) :: 32 word"
           let ?T' = "reloc_tgt T (aclause S0 ?v)"
           have nrl: "¬ s_reloced (aslot (ar ?c) ?v)" using M(1) nR by simp
           consider (ok) u0 B where "res = Result 1" "Arena.alloc_ok T (c_lits (aclause S0 ?v)) (c_learnt (aclause S0 ?v))"

@@ -8,9 +8,9 @@
    725  isabelle/core/Api_Access.thy
   1677  isabelle/core/Api_Add.thy
   1398  isabelle/core/Api_Solve.thy
-  3660  isabelle/core/Arena.thy
+  3557  isabelle/core/Arena.thy
    508  isabelle/core/Arena_Rep.thy
-  1877  isabelle/core/Arena_Wf2.thy
+  1752  isabelle/core/Arena_Wf2.thy
   1014  isabelle/core/Assign.thy
    952  isabelle/core/Assign2.thy
   1712  isabelle/core/Assign3.thy
@@ -21,14 +21,14 @@
   1098  isabelle/core/Clause_Subsume.thy
   1516  isabelle/core/Core_Abs.thy
   1403  isabelle/core/Elim_Heap.thy
-  1632  isabelle/core/GC.thy
+  1620  isabelle/core/GC.thy
   1786  isabelle/core/GC2.thy
    920  isabelle/core/Heap.thy
   1643  isabelle/core/Heap_Build.thy
    816  isabelle/core/Heap_Ops.thy
    671  isabelle/core/Heap_Ops2.thy
    601  isabelle/core/Heap_Rep.thy
-  1165  isabelle/core/Input.thy
+  1155  isabelle/core/Input.thy
   1443  isabelle/core/Input2.thy
    385  isabelle/core/Lifecycle.thy
    991  isabelle/core/Maintain.thy
@@ -42,7 +42,7 @@
    624  isabelle/core/Propagate3.thy
   2019  isabelle/core/Queue.thy
    489  isabelle/core/Release.thy
-  1319  isabelle/core/SAddClause.thy
+  1309  isabelle/core/SAddClause.thy
   1243  isabelle/core/SAddClause2.thy
    507  isabelle/core/SAddClause3.thy
   1704  isabelle/core/SAddClause4.thy
@@ -50,8 +50,8 @@
     30  isabelle/core/SAddClause_Full.thy
     46  isabelle/core/SAddClause_Full2.thy
    630  isabelle/core/SAssign.thy
-  1028  isabelle/core/SBCP.thy
-  3799  isabelle/core/SGC.thy
+  1026  isabelle/core/SBCP.thy
+  3670  isabelle/core/SGC.thy
    919  isabelle/core/SGC2.thy
   1746  isabelle/core/SGC3.thy
    835  isabelle/core/SGC4.thy
@@ -59,7 +59,7 @@
   2436  isabelle/core/SInput.thy
   1684  isabelle/core/SMaintain.thy
    646  isabelle/core/SMaintain2.thy
-  4283  isabelle/core/SPropagate.thy
+  4281  isabelle/core/SPropagate.thy
   2699  isabelle/core/SPropagateE.thy
   1653  isabelle/core/Search.thy
   1966  isabelle/core/Search2.thy
@@ -79,7 +79,7 @@
     17  isabelle/core/Simp_Elim7.thy
    121  isabelle/core/Simp_Elim_Bridge.thy
   1359  isabelle/core/Simp_Elim_Frames.thy
-  3756  isabelle/core/Simp_Eliminate.thy
+  3750  isabelle/core/Simp_Eliminate.thy
   1053  isabelle/core/Simp_Eliminate2.thy
    413  isabelle/core/Simp_Extend.thy
   3485  isabelle/core/Simp_Fail.thy
@@ -99,7 +99,7 @@
   2185  isabelle/core/Simp_SolveNd.thy
   1233  isabelle/core/Simp_SolveSk.thy
   1577  isabelle/core/Simp_Ssded.thy
-   991  isabelle/core/Simp_StrLogic.thy
+   964  isabelle/core/Simp_StrLogic.thy
   1341  isabelle/core/Simp_Strengthen.thy
   2321  isabelle/core/Simp_Strengthen2.thy
     57  isabelle/core/Simp_Strengthen3.thy
@@ -107,7 +107,7 @@
    421  isabelle/core/Simp_Strengthen5.thy
    740  isabelle/core/Simp_Strengthen6.thy
   2754  isabelle/core/Simp_Subsume.thy
-  2145  isabelle/core/Simp_Subsume2.thy
+  2143  isabelle/core/Simp_Subsume2.thy
    924  isabelle/core/Simp_Subsume3.thy
    202  isabelle/core/Simp_Subsume_Bridge.thy
    881  isabelle/core/Simp_Top.thy
@@ -125,9 +125,9 @@
    278  isabelle/core/Vectors_Extra.thy
   2209  isabelle/theories/Analyze_Steps.thy
   1602  isabelle/theories/Assign_Steps.thy
-  2506  isabelle/theories/BCP_Steps.thy
+  2504  isabelle/theories/BCP_Steps.thy
    227  isabelle/theories/CNF.thy
-   949  isabelle/theories/Implication_Graph.thy
+   958  isabelle/theories/Implication_Graph.thy
   1127  isabelle/theories/Input_Steps.thy
    993  isabelle/theories/Maintain_Steps.thy
   1073  isabelle/theories/Search_Steps.thy
@@ -141,4 +141,4 @@ none
 == leftover diagnostics (ML_val, print_facts, sledgehammer, try0)
 none
 == core.c hash
-ok 29be49088d7af0aae2a0fa094aad2382cfb248582f8d04b0cfc410863fffa811
+ok b94895e3c3b5dd1a57cfd5e1e842792145922dbfe66c77ccf89ece19d14557cd

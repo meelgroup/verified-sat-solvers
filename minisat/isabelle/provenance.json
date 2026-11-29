@@ -1,7 +1,7 @@
 {
   "route": "C port -> AutoCorres2 C parser (Simpl) -> AutoCorres2 abstraction (proof-producing) -> Isabelle/HOL proofs",
   "decided": "2026-11-19",
-  "status": "core solver, simplifier (default turn-off configuration) and C API wrappers verified end to end in PIDE and by reproducible batch build of session MiniSat_AC2 (136 theories, isabelle/build.log, isabelle/audit.log, zero proof escapes)",
+  "status": "Core solver, default simplifier and C API wrappers verified end to end with direct clause-slot lookup.",
   "source_verification_complete": false,
   "isabelle": "Isabelle2026",
   "autocorres2": {
@@ -31,7 +31,7 @@
     "per_file_hashes": "isabelle/core/README.md (every C source/header of the TU, stub headers, preprocessing script)",
     "artifact_sha256": {
       "isabelle/core/core_all.c.in": "c832f5edf55ba31e183b304931828db17af61fb64d182944d7ef5b75d68ccdad",
-      "isabelle/core/core.c": "29be49088d7af0aae2a0fa094aad2382cfb248582f8d04b0cfc410863fffa811",
+      "isabelle/core/core.c": "b94895e3c3b5dd1a57cfd5e1e842792145922dbfe66c77ccf89ece19d14557cd",
       "scripts/autocorres_preprocess.sh": "a0e8bc957a3ae8b39cff11ad03d4a6562961756952d84a355134b5a36e4963ee",
       "isabelle/alloc/Alloc_Spec.thy": "dbb2acc50f5b8f6d98486843733e29b01df008bde59761ffa6c8b3828943882e",
       "isabelle/core/Core_Abs.thy": "bf37abee21ba06e6d5de2e0d312b868c392be97ad19966cba1c1bae4e1dd3d0c",
@@ -46,8 +46,8 @@
       "isabelle/ROOT": "a188b99e728e933c159c5320b97fdba3d71ae3ba88ec7c116305b4f8b7a82941",
       "scripts/check_isabelle.sh": "2a711c800439b911a26abaf0809b3b98580f57a24ddc562cd596ad35bf5b8769",
       "scripts/audit_isabelle.sh": "cb349ceaf6c739afa12d8b367cd1533c0798e83752a343d285e99b348dfed95d",
-      "isabelle/build.log": "6560379022a912bc1621f3b20b3790d2387f38802509b3c3534a64ac27479a5b",
-      "isabelle/audit.log": "aaf724e2cc593d77ce2cb568d9b97095cfa878d268dbb072103ee352e186932a"
+      "isabelle/build.log": "c849d0441ffcd5795ddc531456c6e642fff6a076c3ac50052fe1b807710cf777",
+      "isabelle/audit.log": "df2a6e7b956b3bea30c446e86a63553ae6658a6972752687db76f3e007c2f2c2"
     },
     "outside_tu_trusted_implementations_sha256": {
       "c/minisat_alloc.c": "3ad62a13c29ee8f75d6923c475c53942fba0909051120cf319d93a5c35d17255",
@@ -64,9 +64,9 @@
       "Simp_Top2.ssolve_stage_full (in core_global_addresses)",
       "Api_Access.*_spec / Api_Add.*_spec / Api_Solve.*_spec"
     ],
-    "checked": "PIDE sessions AC2/MS and reproducible batch build MiniSat_AC2 (Isabelle2026, logic AutoCorres2_Main, dirs ../isabelle/afp/thys, L4V_ARCH=ARM64): all 136 core, simplifier and C API theories built cleanly (0:54:23 elapsed, exit status 0, isabelle/build.log) with zero sorry/oops/axiomatization/quick_and_dirty/skip_proofs (scripts/audit_isabelle.sh -> isabelle/audit.log).",
+    "checked": "PIDE checked the direct-slot arena proofs in an isolated translation unit containing the same arena function bodies. The pinned full translation unit passed all 136 MiniSat_AC2 theories in the reproducible batch build (0:55:00). The static audit found zero proof escapes.",
     "batch_build_command": "sh scripts/check_isabelle.sh  (regenerates and checks core.c, recodes symbols into build/isabelle-batch, runs L4V_ARCH=ARM64 isabelle build -d ../isabelle/afp/thys -d build/isabelle-batch -v -o timeout_scale=2 -b MiniSat_AC2 > isabelle/build.log, and runs scripts/audit_isabelle.sh > isabelle/audit.log)",
-    "batch_build_log": "isabelle/build.log (exit status 0, 0:54:23 elapsed); static audit: isabelle/audit.log (exit status 0)",
+    "batch_build_log": "isabelle/build.log (exit status 0, 0:55:00 elapsed). Static audit: isabelle/audit.log (exit status 0).",
     "not_covered": [
       "C++ to C behavioural correspondence (native differential tests and sanitizers only, plus documented bugfix deviations A11 and A14)",
       "non-default simplifier flags and unused entry points: ms_simp_asymm, ms_simp_asymm_var (use_asymm != 0), ms_simp_implied (use_rcheck != 0), ms_simp_substitute, and simplify = 0 or turn_off = 0",
@@ -75,5 +75,5 @@
       "totality of the SAT model on the non-simplifying core client when decision variables are disabled (Simp_Top2 proves total {0, 1} models for the simplifying client)"
     ]
   },
-  "status_date": "2026-11-28"
+  "status_date": "2026-11-29"
 }

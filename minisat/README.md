@@ -1,5 +1,6 @@
 # Verified MiniSAT 2.2 (C11 + Isabelle2026 / AutoCorres2)
 
+
 This directory contains a standalone C11 implementation of **MiniSAT 2.2** —
 covering the core CDCL solver, the Bounded Variable Elimination (BVE) and
 subsumption preprocessor (`SimpSolver`), and the C API — together with an
@@ -22,7 +23,7 @@ C11 sources (c/minisat_*.c, 16 implementation files in core_all.c.in)
   ──▶ Deterministic preprocessor (scripts/autocorres_preprocess.sh:
       clang -x c -E -P -C -nostdinc -I isabelle/c-stubs -I c -DMS_AUTOCORRES)
   ──▶ Preprocessed translation unit: isabelle/core/core.c
-      (SHA-256: 29be49088d7af0aae2a0fa094aad2382cfb248582f8d04b0cfc410863fffa811)
+      (SHA-256: b94895e3c3b5dd1a57cfd5e1e842792145922dbfe66c77ccf89ece19d14557cd)
   ──▶ AutoCorres2 C parser (StrictC → Simpl; install_C_file in Core_Abs.thy)
   ──▶ AutoCorres2 abstraction (L1 → L2 → HL → WA → TS; proof-producing,
       kernel-checked refinement from Simpl to HOL monadic functions <fn>')
@@ -292,6 +293,8 @@ minisat/
 sh scripts/build_cli.sh
 ./build/minisat-c-simp <formula.cnf> [output-model.txt]
 ```
+
+Release binaries use ThinLTO. See the [native performance measurements](isabelle/PLAN.md#native-performance).
 
 ### 2. Run the Standalone C + ASan/UBSan Test Suite
 

@@ -1,10 +1,11 @@
 # MiniSAT C Function and Proof Catalogue
 
+
 ## Isabelle/AutoCorres2 unified translation unit (authoritative since 2026-11-19)
 
 Scope: every function *defined* in the generated unified TU
 `isabelle/core/core.c` (sha256
-`29be49088d7af0aae2a0fa094aad2382cfb248582f8d04b0cfc410863fffa811`, from
+`b94895e3c3b5dd1a57cfd5e1e842792145922dbfe66c77ccf89ece19d14557cd`, from
 `isabelle/core/core_all.c.in`; per-file hashes in `isabelle/core/README.md`),
 listed from the top-level definitions of `core.c` grouped by C source file
 (`solver_fail` is a `static inline` of `c/minisat_internal.h`). The spec lemmas

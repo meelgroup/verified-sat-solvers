@@ -461,150 +461,37 @@ lemma arena_slot_ref:
    MsAllocation_C.reference_C (heap_MsAllocation_C s (acell s a j)) = s_ref (a_slots A ! j)"
   using arena_rep_slot by (simp add: slot_rep_def slot_fields_def)
 
-lemma unat_mid:
-  fixes lo hi :: "64 word"
-  assumes "lo < hi"
-  shows "unat (lo + (hi - lo) div 2) = unat lo + (unat hi - unat lo) div 2"
+lemma arena_index'_spec_indexed:
+  assumes rep: "arena_rep s a A"
+    and idx: "⋀j. j < length (a_slots A) ⟹ unat (s_ref (a_slots A ! j)) = j"
+  shows "arena_index' a r s = Some (if r ∈ arefs A then of_nat (aidx A r) else 0xFFFFFFFFFFFFFFFF)"
 proof -
-  have d: "unat (hi - lo) = unat hi - unat lo" using assms by (simp add: unat_sub order_less_imp_le)
-  have "unat lo + unat ((hi - lo) div 2) < 2 ^ 64"
-    using d unat_lt2p[of hi] assms by (simp add: unat_div word_less_nat_alt)
-  then show ?thesis using d by (simp add: unat_add_lem[THEN iffD1] unat_div)
+  have valid: "IS_VALID(MsArena_C) s a" by (rule arena_rep_valid[OF rep])
+  have count: "unat (count_C (heap_MsArena_C s a)) = length (a_slots A)"
+    by (rule arena_rep_count[OF rep])
+  have idx_eq: "aidx A r = unat r" if r: "r ∈ arefs A"
+    unfolding aidx_def
+  proof (rule the_equality)
+    have lt: "unat r < length (a_slots A)" using r indexed_arefs_iff[OF idx] by simp
+    then show "unat r < length (a_slots A) ∧ s_ref (a_slots A ! unat r) = r"
+      using idx[OF lt] by (simp only: word_unat_eq_iff)
+  next
+    fix j assume "j < length (a_slots A) ∧ s_ref (a_slots A ! j) = r"
+    then show "j = unat r" using idx by metis
+  qed
+  have cast: "unat (UCAST(32 → 64) r) = unat r"
+    by (simp add: unat_ucast_upcast is_up)
+  show ?thesis
+    using valid count indexed_arefs_iff[OF idx, of r] idx_eq cast
+    by (simp add: arena_index'_def obind_def oguard_def ogets_def oreturn_def K_def
+                  word_less_nat_alt ucast_nat_def)
 qed
 
 lemma arena_index'_spec:
   assumes rep: "arena_rep s a A" and wf: "arena_wf A"
   shows "arena_index' a r s = Some (if r ∈ arefs A then of_nat (aidx A r) else 0xFFFFFFFFFFFFFFFF)"
-proof -
-  let ?n = "length (a_slots A)"
-  let ?R = "λk. s_ref (a_slots A ! k)"
-  have cnt: "unat (count_C (heap_MsArena_C s a)) = ?n" using arena_rep_count[OF rep] by simp
-  have cap: "?n ≤ unat (MsArena_C.capacity_C (heap_MsArena_C s a))" by (rule arena_rep_cap[OF rep])
-  have va: "IS_VALID(MsArena_C) s a" by (rule arena_rep_valid[OF rep])
-  have vc: "⋀w::64 word. unat w < ?n ⟹ IS_VALID(MsAllocation_C) s (aslots s a +⇩p uint w)"
-    using arena_cell_valid[OF rep] cap by (simp only: uint_nat)
-  have rc: "⋀w::64 word. unat w < ?n ⟹
-      MsAllocation_C.reference_C (heap_MsAllocation_C s (aslots s a +⇩p uint w)) = ?R (unat w)"
-    using arena_slot_ref[OF rep] by (simp only: uint_nat)
-  have mono: "⋀j k. j < k ⟹ k < ?n ⟹ unat (?R j) < unat (?R k)" by (rule arena_ref_mono[OF wf])
-  have nlt: "?n < 2 ^ 64" using cnt unat_lt2p[of "count_C (heap_MsArena_C s a)"] by simp
-  define I where "I = (λ(hi::64 word, lo::64 word) (t::lifted_globals). t = s ∧ lo ≤ hi ∧ unat hi ≤ ?n ∧
-       (∀k<unat lo. unat (?R k) < unat r) ∧ (∀k. unat hi ≤ k ⟶ k < ?n ⟶ unat r ≤ unat (?R k)))"
-  define v0 where "v0 = (if r ∈ arefs A then of_nat (aidx A r) else (0xFFFFFFFFFFFFFFFF :: 64 word))"
-  have fin: "⋀hi lo. I (hi, lo) s ⟹ ¬ lo < hi ⟹
-      (if lo < count_C (heap_MsArena_C s a) ∧
-          MsAllocation_C.reference_C (heap_MsAllocation_C s (aslots s a +⇩p uint lo)) = r
-       then lo else 0xFFFFFFFFFFFFFFFF) = v0"
-  proof -
-    fix hi lo assume i: "I (hi, lo) s" and nl: "¬ lo < hi"
-    have lh: "lo = hi" using i nl by (simp add: I_def)
-    have lt: "(lo < count_C (heap_MsArena_C s a)) = (unat lo < ?n)" using cnt by (simp add: word_less_nat_alt)
-    show "?thesis hi lo"
-    proof (cases "unat lo < ?n ∧ ?R (unat lo) = r")
-      case True
-      then have "r ∈ arefs A" by (auto simp: arefs_def)
-      moreover have "aidx A r = unat lo" using aidx_eq[OF wf] True by blast
-      ultimately show ?thesis using True lt rc[of lo] by (simp add: v0_def)
-    next
-      case False
-      have "r ∉ arefs A"
-      proof
-        assume "r ∈ arefs A"
-        then obtain j where j: "j < ?n" "?R j = r" by (auto simp: arefs_def in_set_conv_nth)
-        have "¬ j < unat lo" using i j lh by (auto simp: I_def)
-        moreover have "unat r ≤ unat (?R (unat lo))" if "unat lo < ?n" using i lh that by (auto simp: I_def)
-        ultimately show False using False j mono[of "unat lo" j]
-          by (cases "j = unat lo") fastforce+
-      qed
-      then show ?thesis using False lt rc[of lo] by (auto simp: v0_def)
-    qed
-  qed
-  have "gets_the (arena_index' a r) ∙ s ⦃λx t. x = Result v0⦄"
-    unfolding arena_index'_def
-    apply (simp only: TypeStrengthen.gets_the_obind TypeStrengthen.gets_the_oguard TypeStrengthen.gets_the_ogets
-                      Refines_Spec.gets_the_ocondition Refines_Spec.gets_the_oreturn gets_the_whileLoop[symmetric]
-                      prod.case_distrib[where h=gets_the])
-    apply runs_to_vcg
-     apply (rule va)
-    apply (rule runs_to_whileLoop[where I="λr t. ∃v. r = Result v ∧ I v t" and
-                                        R="measure (λ((hi, lo), t). unat hi - unat lo)"])
-    subgoal by simp
-    subgoal using cnt by (simp add: I_def)
-    subgoal premises q for v t
-    proof -
-      obtain hi lo where v: "v = (hi, lo)" by (cases v)
-      have i: "I (hi, lo) t" and nl: "¬ lo < hi" using q v by auto
-      have ts: "t = s" using i by (simp add: I_def)
-      have lh: "lo = hi" using i nl by (simp add: I_def)
-      have hn: "unat hi ≤ ?n" using i by (simp add: I_def)
-      show ?thesis
-        unfolding v ts
-        apply (simp only: prod.case Result_eq_Result simp_thms all_simps Result_eq_Exception)
-        apply (rule conjI)
-         apply runs_to_vcg
-         using va vc[of lo] cnt lh hn fin[of hi lo] i nl ts apply (auto simp: word_less_nat_alt)
-        done
-    qed
-    subgoal by simp
-    subgoal premises q for v t
-    proof -
-      obtain hi lo where v: "v = (hi, lo)" by (cases v)
-      have i: "I (hi, lo) t" and lt: "lo < hi" using q v by auto
-      have ts: "t = s" using i by (simp add: I_def)
-      have hn: "unat hi ≤ ?n" and lo_r: "∀k<unat lo. unat (?R k) < unat r"
-        and hi_r: "∀k. unat hi ≤ k ⟶ k < ?n ⟶ unat r ≤ unat (?R k)" using i by (auto simp: I_def)
-      let ?m = "lo + (hi - lo) div 2"
-      have um: "unat ?m = unat lo + (unat hi - unat lo) div 2" by (rule unat_mid[OF lt])
-      have ult: "unat lo < unat hi" using lt by (simp add: word_less_nat_alt)
-      have mh: "unat ?m < unat hi" using um ult by simp
-      have mn: "unat ?m < ?n" using mh hn by simp
-      have m1: "unat (?m + 1) = Suc (unat ?m)"
-        using mh unat_lt2p[of hi] by (subst unat_add_lem[THEN iffD1]) simp_all
-      have case1: "unat (?R (unat ?m)) < unat r ⟹ I (hi, ?m + 1) s"
-      proof -
-        assume c: "unat (?R (unat ?m)) < unat r"
-        have "∀k<unat (?m + 1). unat (?R k) < unat r"
-        proof (intro allI impI)
-          fix k assume "k < unat (?m + 1)"
-          then have k: "k ≤ unat ?m" using m1 by simp
-          show "unat (?R k) < unat r"
-          proof (cases "k = unat ?m")
-            case True then show ?thesis using c by simp
-          next
-            case False then have "k < unat ?m" using k by simp
-            then show ?thesis using mono[of k "unat ?m"] mn c by simp
-          qed
-        qed
-        then show ?thesis unfolding I_def using hn hi_r m1 mh by (simp add: word_le_nat_alt)
-      qed
-      have case2: "¬ unat (?R (unat ?m)) < unat r ⟹ I (?m, lo) s"
-      proof -
-        assume c: "¬ unat (?R (unat ?m)) < unat r"
-        have "∀k. unat ?m ≤ k ⟶ k < ?n ⟶ unat r ≤ unat (?R k)"
-        proof (intro allI impI)
-          fix k assume k: "unat ?m ≤ k" "k < ?n"
-          show "unat r ≤ unat (?R k)"
-          proof (cases "k = unat ?m")
-            case True then show ?thesis using c by simp
-          next
-            case False then have "unat ?m < k" using k by simp
-            then show ?thesis using mono[of "unat ?m" k] k c by simp
-          qed
-        qed
-        then show ?thesis unfolding I_def using lo_r um mn by (simp add: word_le_nat_alt)
-      qed
-      have dec: "unat hi - Suc (unat lo + (unat hi - unat lo) div 2) < unat hi - unat lo"
-        using ult mh um by linarith
-      show ?thesis
-        unfolding v ts
-        apply (simp only: prod.case)
-        apply runs_to_vcg
-        using va vc[of ?m] mn case1 case2 rc[of ?m] m1 mh um ult dec
-        by (auto simp: word_less_nat_alt)
-    qed
-    done
-  then show ?thesis by (simp add: runs_to_gets_the_iff v0_def)
-qed
+  apply (rule arena_index'_spec_indexed[OF rep])
+  using wf by (simp add: arena_wf_def)
 
 lemma uint_of_nat64: "k < 2 ^ 64 ⟹ uint (word_of_nat k :: 64 word) = int k"
   by (metis uint_nat unat_of_nat_eq len64)
@@ -2498,13 +2385,20 @@ definition alloc_ok :: "arena_abs ⇒ int list ⇒ bool ⇒ bool" where
      a_words A + csize (new_clause L (alloc_x A lr) lr) ≤ 2^32 - 1 ∧ create_ok L (alloc_x A lr) lr"
 
 definition new_slot :: "arena_abs ⇒ int list ⇒ bool ⇒ aslot" where
-  "new_slot A L lr ≡ ⦇s_cl = new_clause L (alloc_x A lr) lr, s_ref = of_nat (a_words A),
+  "new_slot A L lr ≡ ⦇s_cl = new_clause L (alloc_x A lr) lr, s_ref = of_nat (length (a_slots A)),
       s_aw = csize (new_clause L (alloc_x A lr) lr), s_freed = False, s_reloced = False,
       s_reloc = 0xFFFFFFFF, s_owner = 0⦈"
 
 definition aalloc :: "arena_abs ⇒ int list ⇒ bool ⇒ arena_abs" where
   "aalloc A L lr ≡ A⦇a_slots := a_slots A @ [new_slot A L lr],
                      a_words := a_words A + csize (new_clause L (alloc_x A lr) lr)⦈"
+
+lemma allocation_ref_update:
+  "MsAllocation_C.reference_C (relocation_owner_C_update (λ_. NULL)
+    (relocation_C_update (λ_. 0xFFFFFFFF) (relocated_C_update (λ_. 0)
+     (freed_C_update (λ_. 0) (allocated_words_C_update (λ_. w)
+      (MsAllocation_C.reference_C_update (λ_. rf) (clause_C_update (λ_. cv) init))))))) = rf"
+  by (cases init) (simp add: MsAllocation_C.simps)
 
 lemma csize_new: "csize (new_clause L x lr) = 1 + length L + (if x then 1 else 0)"
   by (simp add: csize_def new_clause_def)
@@ -2519,7 +2413,10 @@ proof -
     "a_wasted A = sum_list (map (csize ∘ s_cl) (filter s_freed (a_slots A)))"
     using wf by (simp_all add: arena_wf_def)
   have bnd: "a_words A + csize ?cv ≤ 2^32 - 1" using ok by (simp add: alloc_ok_def)
-  have ur: "unat (s_ref ?S) = a_words A" using bnd by (simp add: new_slot_def unat_of_nat_eq)
+  have count: "length (a_slots A) < 2 ^ 32"
+    using arena_count_le_words[OF wf] bnd by (simp_all; linarith)
+  have ur: "unat (s_ref ?S) = length (a_slots A)"
+    using count by (simp add: new_slot_def unat_of_nat_eq)
   have abs: "c_xtra ?cv ∧ ¬ c_learnt ?cv ∧ (∀l∈set (c_lits ?cv). 0 ≤ l) ⟶ c_absw ?cv = clause_abstraction (c_lits ?cv)"
     by (auto simp: new_clause_def absw_of_def)
   have len: "length (c_lits ?cv) ≤ ms_clause_max_lits" using ok by (simp add: alloc_ok_def new_clause_def)
@@ -2528,7 +2425,7 @@ proof -
     unfolding arena_wf_def
   proof (intro conjI)
     show "∀j<length (a_slots (aalloc A L lr)).
-        unat (s_ref (a_slots (aalloc A L lr) ! j)) = sum_list (map s_aw (take j (a_slots (aalloc A L lr)))) ∧
+        unat (s_ref (a_slots (aalloc A L lr) ! j)) = j ∧
         s_aw (a_slots (aalloc A L lr) ! j) = csize (s_cl (a_slots (aalloc A L lr) ! j))"
       using wf ur wa(1) by (auto simp: arena_wf_def aalloc_def nth_append less_Suc_eq new_slot_def)
     show "a_words (aalloc A L lr) = sum_list (map s_aw (a_slots (aalloc A L lr)))"
@@ -2664,7 +2561,7 @@ definition alloc_post where
   "alloc_post s a A ws lt ref r t ≡
     (r = Result (1::8 word) ∧ alloc_ok A (map sint ws) (lt ≠ (0::8 word)) ∧
        arena_rep t a (aalloc A (map sint ws) (lt ≠ 0)) ∧
-       heap_w32 t ref = of_nat (a_words A) ∧ (∀x∈ptr_span ref. heap_typing t x = heap_typing s x) ∧
+       heap_w32 t ref = of_nat (length (a_slots A)) ∧ (∀x∈ptr_span ref. heap_typing t x = heap_typing s x) ∧
        (∃B. lframe (arena_fp s a ∪ ptr_span ref ∪ B) s t ∧ sfresh s (arena_fp s a) B ∧
             arena_fp t a ⊆ arena_fp s a ∪ B)) ∨
     (r = Result 0 ∧ arena_rep t a A ∧ arena_fp t a = arena_fp s a ∧ (∃B. lframe B s t ∧ sfresh s {} B))"
@@ -2707,7 +2604,7 @@ lemma alloc_body:
                                    (freed_C_update (λv. 0)
                                    (allocated_words_C_update (λv. w)
                                    (MsAllocation_C.reference_C_update
-                                     (λra. words_C (heap_MsArena_C sa a)) slot))))));
+                                     (λra. UCAST(64 → 32) (count_C (heap_MsArena_C sa a))) slot))))));
                              modify
                               (λs. heap_MsAllocation_C_map
                                     (aslots s a +⇩p uint (count_C (heap_MsArena_C s a))) (λ_. slot) s);
@@ -2715,7 +2612,7 @@ lemma alloc_body:
                               (λs. heap_MsArena_C_map a
                                     (λ_. count_C_update (λa. a + 1) (heap_MsArena_C s a)) s);
                              guard (λs. IS_VALID(32 word) s ref);
-                             modify (λs. heap_w32_update (λb. b(ref := words_C (heap_MsArena_C s a))) s);
+                             modify (heap_w32_update (λb. b(ref := MsAllocation_C.reference_C slot)));
                              modify
                               (λsa. heap_MsArena_C_map a
                                      (λ_. words_C_update (λa. a + w) (heap_MsArena_C sa a)) sa);
@@ -2862,7 +2759,7 @@ proof -
               have vr3: "IS_VALID(32 word) t3 ref" using lframe_valid[OF l3] rdis vr by blast
               have uw3: "unat (words_C (heap_MsArena_C t3 a)) = a_words A" using rok(2) by (simp add: arena_rep_def)
               define slot0 :: MsAllocation_C where "slot0 = undefined"
-              define rf where "rf = words_C (heap_MsArena_C t3 a)"
+              define rf where "rf = UCAST(64 → 32) (count_C (heap_MsArena_C t3 a))"
               define t4 where "t4 = heap_MsAllocation_C_map (acell t3 a ?n)
                  (λ_. MsAllocation_C (heap_MsClause_C t3 ptr) rf w 0 0 0xFFFFFFFF NULL) t3"
               define t5 where "t5 = heap_MsArena_C_map a (λ_. count_C_update (λx. x + 1) (heap_MsArena_C t4 a)) t4"
@@ -2898,7 +2795,7 @@ proof -
                 have "unat (wasted_C (heap_MsArena_C t3 a)) = a_wasted A"
                      "(extra_clause_field_C (heap_MsArena_C t3 a) ≠ 0) = a_xfield A"
                   using rok(2) by (simp_all add: arena_rep_def)
-                moreover have "rf = of_nat (a_words A)" using uw3 by (simp add: rf_def flip: uw3)
+                moreover have "rf = of_nat (length (a_slots A))" using cnt3 by (simp add: rf_def ucast_nat_def flip: cnt3)
                 ultimately show ?thesis using uw7 h6 wd by (cases A) (simp add: aalloc_def new_slot_def)
               qed
               have wc: "words_C (count_C_update (λa. a + 1) (heap_MsArena_C t3 a)) = words_C (heap_MsArena_C t3 a)"
@@ -2937,8 +2834,8 @@ proof -
               have lR: "lframe (arena_fp s a ∪ ptr_span ref ∪ ((ptr_span ptr ∪ ?NB) ∪ ?AB)) s
                           (heap_MsClause_C.stack_ptr_release 1 ptr t7)"
                 by (rule clause_stack_release[OF al1 l7]) blast
-              have w7: "heap_w32 (heap_MsClause_C.stack_ptr_release 1 ptr t7) ref = of_nat (a_words A)"
-                using uw3 by (simp add: heap_MsClause_C.stack_ptr_release_def t7_def t6_def rf_def flip: uw3)
+              have w7: "heap_w32 (heap_MsClause_C.stack_ptr_release 1 ptr t7) ref = of_nat (length (a_slots A))"
+                using cnt3 by (simp add: heap_MsClause_C.stack_ptr_release_def t7_def t6_def rf_def ucast_nat_def flip: cnt3)
               have aok: "alloc_ok A ?L (lt ≠ 0)" using ln wb wd ok(2) by (simp add: alloc_ok_def)
               have tyr: "∀x∈ptr_span ref. heap_typing (heap_MsClause_C.stack_ptr_release 1 ptr t7) x = heap_typing s x"
               proof
@@ -2965,7 +2862,7 @@ proof -
                 subgoal by (rule root_ptr_valid_cong[OF rvd ty3])
                 subgoal
                   using post unfolding eq7 t4_def rf_def
-                  by (simp only: alloc_arena_comm w32_arena_comm heap_MsArena_C.read_write_same wc uq One_nat_def)
+                  by (simp only: alloc_arena_comm w32_arena_comm heap_MsArena_C.read_write_same wc uq One_nat_def allocation_ref_update)
                 done
             qed
           qed
@@ -3004,7 +2901,7 @@ lemma ms_arena_alloc'_spec:
   assumes dr: "ptr_span ref ∩ arena_fp s a = {}"
   shows "ms_arena_alloc' a lits lt ref ∙ s ⦃λr t.
     (r = Result 1 ∧ alloc_ok A (map sint ws) (lt ≠ 0) ∧ arena_rep t a (aalloc A (map sint ws) (lt ≠ 0)) ∧
-       heap_w32 t ref = of_nat (a_words A) ∧ (∀x∈ptr_span ref. heap_typing t x = heap_typing s x) ∧
+       heap_w32 t ref = of_nat (length (a_slots A)) ∧ (∀x∈ptr_span ref. heap_typing t x = heap_typing s x) ∧
        (∃B. lframe (arena_fp s a ∪ ptr_span ref ∪ B) s t ∧ sfresh s (arena_fp s a) B ∧
             arena_fp t a ⊆ arena_fp s a ∪ B)) ∨
     (r = Result 0 ∧ arena_rep t a A ∧ arena_fp t a = arena_fp s a ∧ (∃B. lframe B s t ∧ sfresh s {} B))⦄"
@@ -3294,8 +3191,8 @@ definition reloc_post where
      (src ≠ tgt ∧ heap_w32 s ref ∈ arefs S ∧ ¬ s_reloced (aslot S (heap_w32 s ref)) ⟶
         (r = Result 1 ∧ alloc_ok T (c_lits (s_cl (aslot S (heap_w32 s ref)))) (c_learnt (s_cl (aslot S (heap_w32 s ref)))) ∧
            arena_rep t tgt (reloc_tgt T (s_cl (aslot S (heap_w32 s ref)))) ∧
-           arena_rep t src (reloc_src S (heap_w32 s ref) (of_nat (a_words T)) (ptr_val tgt)) ∧
-           heap_w32 t ref = of_nat (a_words T) ∧ arena_fp t src = arena_fp s src ∧
+           arena_rep t src (reloc_src S (heap_w32 s ref) (of_nat (length (a_slots T))) (ptr_val tgt)) ∧
+           heap_w32 t ref = of_nat (length (a_slots T)) ∧ arena_fp t src = arena_fp s src ∧
            (∃B. lframe (arena_fp s src ∪ arena_fp s tgt ∪ ptr_span ref ∪ B) s t ∧
                 sfresh s (arena_fp s tgt) B ∧ arena_fp t tgt ⊆ arena_fp s tgt ∪ B)) ∨
         (r = Result 0 ∧ arena_rep t src S ∧ arena_rep t tgt T ∧ arena_fp t src = arena_fp s src ∧
@@ -3401,7 +3298,7 @@ next
           subgoal premises q for r2 t2
           proof -
             consider (ok) B where "r2 = Result 1" "alloc_ok T ?L ?lr" "arena_rep t2 tgt (aalloc T ?L ?lr)"
-                "heap_w32 t2 ptr = of_nat (a_words T)" "∀x∈ptr_span ptr. heap_typing t2 x = heap_typing ?s1 x"
+                "heap_w32 t2 ptr = of_nat (length (a_slots T))" "∀x∈ptr_span ptr. heap_typing t2 x = heap_typing ?s1 x"
                 "lframe (arena_fp ?s1 tgt ∪ ptr_span ptr ∪ B) ?s1 t2" "sfresh ?s1 (arena_fp ?s1 tgt) B"
                 "arena_fp t2 tgt ⊆ arena_fp ?s1 tgt ∪ B"
               | (fail) B where "r2 = Result 0" "arena_rep t2 tgt T" "arena_fp t2 tgt = arena_fp ?s1 tgt"
@@ -3431,7 +3328,7 @@ next
                 by (auto simp: reloc_post_def asl True ne nre)
             next
               case ok
-              let ?T1 = "aalloc T ?L ?lr" let ?n = "length (a_slots T)" let ?rr = "of_nat (a_words T) :: 32 word"
+              let ?T1 = "aalloc T ?L ?lr" let ?n = "length (a_slots T)" let ?rr = "of_nat (length (a_slots T)) :: 32 word"
               let ?ns = "new_slot T ?L ?lr" let ?ncl = "new_clause ?L (alloc_x T ?lr) ?lr"
               have wfT1: "arena_wf ?T1" by (rule arena_wf_alloc[OF wft ok(2)])
               have nlt: "?n < length (a_slots ?T1)" by (simp add: aalloc_def)

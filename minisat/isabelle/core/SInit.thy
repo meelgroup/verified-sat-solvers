@@ -850,7 +850,7 @@ lemma d_alloc:
   shows "ms_arena_alloc' (sar (bp q)) p 0 (stu q) ∙ t ⦃λr u.
      (r = Result 1 ∧ Arena.alloc_ok (ar (sb ss)) (map sint ws) False ∧
         dinv q s0 p d (ss⦇sb := (sb ss)⦇ar := aalloc (ar (sb ss)) (map sint ws) False⦈,
-                         s_tmpunit := of_nat (a_words (ar (sb ss)))⦈) ws u) ∨
+                         s_tmpunit := of_nat (length (a_slots (ar (sb ss))))⦈) ws u) ∨
      (r = Result 0 ∧ dinv q s0 p d ss ws u)⦄"
 proof -
   have r: "sr.simp_rep t q ss" and k: "sskeep q s0 t" and rep: "int.rep t p ws"
@@ -868,7 +868,7 @@ proof -
     assume P: "sskeep q s0 u ∧
       ((res = Result 1 ∧ Arena.alloc_ok (ar (sb ss)) (map sint ws) (0 ≠ (0::8 word)) ∧
         solver_rep u (bp q) ((sb ss)⦇ar := aalloc (ar (sb ss)) (map sint ws) (0 ≠ (0::8 word))⦈) ∧
-        heap_w32 u (stu q) = of_nat (a_words (ar (sb ss))) ∧ (∀x∈ptr_span (stu q). heap_typing u x = heap_typing t x) ∧
+        heap_w32 u (stu q) = of_nat (length (a_slots (ar (sb ss)))) ∧ (∀x∈ptr_span (stu q). heap_typing u x = heap_typing t x) ∧
         sstep t (bp q) (ptr_span (stu q)) u) ∨
        (res = Result 0 ∧ solver_rep u (bp q) (sb ss) ∧ sfp u (bp q) = sfp t (bp q) ∧
         (∃B. lframe B t u ∧ sfresh t {} B) ∧ sstep t (bp q) {} u))"
@@ -876,17 +876,17 @@ proof -
     have sdu: "ssded q t u" using k ku by (auto simp: sskeep_def ssded_def)
     from P have "(res = Result 1 ∧ Arena.alloc_ok (ar (sb ss)) (map sint ws) False ∧
         solver_rep u (bp q) ((sb ss)⦇ar := aalloc (ar (sb ss)) (map sint ws) False⦈) ∧
-        heap_w32 u (stu q) = of_nat (a_words (ar (sb ss))) ∧ sstep t (bp q) (ptr_span (stu q)) u) ∨
+        heap_w32 u (stu q) = of_nat (length (a_slots (ar (sb ss)))) ∧ sstep t (bp q) (ptr_span (stu q)) u) ∨
        (res = Result 0 ∧ solver_rep u (bp q) (sb ss) ∧ (∃B. lframe B t u ∧ sfresh t {} B))"
       by auto
     then show "(res = Result 1 ∧ Arena.alloc_ok (ar (sb ss)) (map sint ws) False ∧
         dinv q s0 p d (ss⦇sb := (sb ss)⦇ar := aalloc (ar (sb ss)) (map sint ws) False⦈,
-                         s_tmpunit := of_nat (a_words (ar (sb ss)))⦈) ws u) ∨
+                         s_tmpunit := of_nat (length (a_slots (ar (sb ss))))⦈) ws u) ∨
      (res = Result 0 ∧ dinv q s0 p d ss ws u)"
     proof
       assume A: "res = Result 1 ∧ Arena.alloc_ok (ar (sb ss)) (map sint ws) False ∧
         solver_rep u (bp q) ((sb ss)⦇ar := aalloc (ar (sb ss)) (map sint ws) False⦈) ∧
-        heap_w32 u (stu q) = of_nat (a_words (ar (sb ss))) ∧ sstep t (bp q) (ptr_span (stu q)) u"
+        heap_w32 u (stu q) = of_nat (length (a_slots (ar (sb ss)))) ∧ sstep t (bp q) (ptr_span (stu q)) u"
       let ?c = "(sb ss)⦇ar := aalloc (ar (sb ss)) (map sint ws) False⦈"
       have hk: "coll_hook (hooks ?c) ≠ 0 ⟶ coll_ctx (hooks ?c) = ptr_val q" using sr.simp_rep_ctx[OF r] by simp
       have st: "sstep t (bp q) (ptr_span (stu q)) u" using A by simp
@@ -997,7 +997,7 @@ lemma d_alloc_vcg:
   "dinv q s0 p d ss ws t ⟹
    (⋀u. Arena.alloc_ok (ar (sb ss)) (map sint ws) False ⟹
         dinv q s0 p d (ss⦇sb := (sb ss)⦇ar := aalloc (ar (sb ss)) (map sint ws) False⦈,
-                         s_tmpunit := of_nat (a_words (ar (sb ss)))⦈) ws u ⟹ Q (Result 1) u) ⟹
+                         s_tmpunit := of_nat (length (a_slots (ar (sb ss))))⦈) ws u ⟹ Q (Result 1) u) ⟹
    (⋀u. dinv q s0 p d ss ws u ⟹ Q (Result 0) u) ⟹
    ms_arena_alloc' (sar (bp q)) p 0 (stu q) ∙ t ⦃Q⦄"
   by (rule runs_to_weaken[OF d_alloc]) auto
@@ -1048,7 +1048,7 @@ lemma msint_lit: "map sint [0xFFFFFFFE :: 32 word] = [- 2]"
 abbreviation (input) dpost :: "MsSimpSolver_C ptr ⇒ sst ⇒ (unit, 8 word) exception_or_result ⇒ lifted_globals ⇒ bool" where
   "dpost q ss r t ≡ sdisj q t ∧
      ((r = Result 1 ∧ Arena.alloc_ok (ar (sb ss)) [-2] False ∧
-       sr.simp_rep t q (ss⦇sb := (sb ss)⦇ar := aalloc (ar (sb ss)) [-2] False⦈, s_tmpunit := of_nat (a_words (ar (sb ss)))⦈)) ∨
+       sr.simp_rep t q (ss⦇sb := (sb ss)⦇ar := aalloc (ar (sb ss)) [-2] False⦈, s_tmpunit := of_nat (length (a_slots (ar (sb ss))))⦈)) ∨
       (r = Result 0 ∧ sr.SDead t q))"
 
 lemma dummy_spec:
@@ -1149,7 +1149,7 @@ qed
 
 lemma ssw_alloc_ssi:
   "(ssw q)⦇sb := (sb (ssw q))⦇ar := aalloc (ar (sb (ssw q))) [- 2] False⦈,
-           s_tmpunit := of_nat (a_words (ar (sb (ssw q))))⦈ = ssi q"
+           s_tmpunit := of_nat (length (a_slots (ar (sb (ssw q)))))⦈ = ssi q"
   by (simp add: ssw_def ssi_def csi_def csw_def empty_arena_def)
 
 theorem ms_simp_init'_spec:

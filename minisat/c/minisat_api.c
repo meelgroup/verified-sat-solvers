@@ -279,24 +279,45 @@ bool ms_clause_word_size(int size,bool extra,int *out)
  * representation; callers must hold a current, noninvalidated clause borrow. */
 bool ms_arena_reference_of(const MsArena *a,const MsClause *clause,MsCRef *out)
 {
-    for(size_t i=0;i<a->count;++i)
-        if(&a->slots[i].clause==clause&&a->words>0&&a->slots[i].reference<a->words-1) { *out=a->slots[i].reference;return true; }
-    return false;
+    if (a->count == 0 || a->words == 0)
+        return false;
+    /* Use byte addresses on the native targets so foreign pointers can be
+     * rejected without pointer subtraction across allocation objects. */
+    uintptr_t first = (uintptr_t)&a->slots[0].clause;
+    uintptr_t address = (uintptr_t)clause;
+    if (address < first)
+        return false;
+    uintptr_t offset = address - first;
+    uintptr_t index = offset / sizeof(MsAllocation);
+    if (index >= a->count)
+        return false;
+    const MsAllocation *slot = &a->slots[index];
+    if (&slot->clause != clause || (index + 1 == a->count && slot->allocated_words == 1))
+        return false;
+    *out = slot->reference;
+    return true;
 }
 bool ms_arena_relocation(const MsArena *a,MsCRef reference,MsCRef *out)
 {
-    for(size_t i=0;i<a->count;++i)
-        if(a->slots[i].reference==reference&&a->slots[i].relocated){*out=a->slots[i].relocation;return true;}
-    return false;
+    /* clause is the first member of MsAllocation. The arena getter returns
+     * a pointer to that member of an exact retained allocation. */
+    const MsAllocation *slot = (const MsAllocation *)ms_arena_get_const(a, reference);
+    if (slot == NULL || !slot->relocated)
+        return false;
+    *out = slot->relocation;
+    return true;
 }
 bool ms_arena_mark_relocated(MsArena *a,MsCRef reference,MsArena *target,MsCRef relocated)
 {
-    if(a==target||!ms_arena_get_const(target,relocated))return false;
-    for(size_t i=0;i<a->count;++i)
-        if(a->slots[i].reference==reference) {
-            a->slots[i].relocated=true;a->slots[i].relocation=relocated;a->slots[i].relocation_owner=target;return true;
-        }
-    return false;
+    if (a == target || ms_arena_get_const(target, relocated) == NULL)
+        return false;
+    MsAllocation *slot = (MsAllocation *)ms_arena_get(a, reference);
+    if (slot == NULL)
+        return false;
+    slot->relocated = true;
+    slot->relocation = relocated;
+    slot->relocation_owner = target;
+    return true;
 }
 
 bool ms_solver_to_dimacs_stream(MsSolver *s,FILE *file,const MsIntVec *assumptions)

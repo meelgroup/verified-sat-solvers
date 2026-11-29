@@ -427,8 +427,6 @@ proof -
   have set: "set (a_slots ?A) ⊆ insert (f (a_slots A ! ?j)) (set (a_slots A))"
     using sl by (metis set_update_subset_insert)
   have mem: "a_slots A ! ?j ∈ set (a_slots A)" using j by simp
-  have take: "sum_list (map s_aw (take k (a_slots ?A))) = sum_list (map s_aw (take k (a_slots A)))" for k
-    by (metis maw take_map)
   have refk: "s_ref (a_slots ?A ! k) = s_ref (a_slots A ! k)" if "k < length (a_slots A)" for k
     using nth[OF that] f(1) by simp
   have awk: "s_aw (a_slots ?A ! k) = s_aw (a_slots A ! k)" "csize (s_cl (a_slots ?A ! k)) = csize (s_cl (a_slots A ! k))"
@@ -464,14 +462,14 @@ proof -
               c_absw (s_cl s) = clause_abstraction (c_lits (s_cl s))"
       using wf(1) mem f(3-6) by (auto simp: arena_wf'_def)
   qed
-  have A1: "∀k<length (a_slots ?A). unat (s_ref (a_slots ?A ! k)) = sum_list (map s_aw (take k (a_slots ?A))) ∧
+  have A1: "∀k<length (a_slots ?A). unat (s_ref (a_slots ?A ! k)) = k ∧
                csize (s_cl (a_slots ?A ! k)) ≤ s_aw (a_slots ?A ! k)"
   proof (intro allI impI)
     fix k assume "k < length (a_slots ?A)"
     then have k: "k < length (a_slots A)" using len by simp
-    then show "unat (s_ref (a_slots ?A ! k)) = sum_list (map s_aw (take k (a_slots ?A))) ∧
+    then show "unat (s_ref (a_slots ?A ! k)) = k ∧
                csize (s_cl (a_slots ?A ! k)) ≤ s_aw (a_slots ?A ! k)"
-      using wf(1) refk[OF k] awk[OF k] take[of k] by (simp add: arena_wf'_def)
+      using wf(1) refk[OF k] awk[OF k] by (simp add: arena_wf'_def)
   qed
   have A2: "a_words A ≤ 2^32 - 1" using wf(1) by (simp add: arena_wf'_def)
   show ?thesis

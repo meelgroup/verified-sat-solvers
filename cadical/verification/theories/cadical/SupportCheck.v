@@ -3,7 +3,7 @@
  *          Core CDCL Kernel, Preprocessing, Inprocessing & Witness Extension
  *
  * Uses BRiCk's [supported.report.run] to prove with [vm_compute; reflexivity]
- * that ALL 78 core CaDiCaL + [CdclKernel] structs, constructors, destructors,
+ * that the listed core CaDiCaL and [CdclKernel] structs, constructors, destructors,
  * CDCL methods, preprocessing passes, interleaved inprocessing passes, and
  * witness reconstruction methods are strictly "supported" in BRiCk.
  *)
@@ -41,9 +41,11 @@ Definition core_entities : list PrimString.string :=
   ; "CaDiCaL::Queue::enqueue(CaDiCaL::Vec<CaDiCaL::Link>&, int)"
   ; "CaDiCaL::Queue::dequeue(CaDiCaL::Vec<CaDiCaL::Link>&, int)"
   ; "CaDiCaL::Queue::bury(CaDiCaL::Vec<CaDiCaL::Link>&, int)"
+  ; "CaDiCaL::Queue::insert_after(CaDiCaL::Vec<CaDiCaL::Link>&, int, int)"
   ; "CaDiCaL::Watch"
   ; "CaDiCaL::Watch::binary() const"
   ; "CaDiCaL::Vec<CaDiCaL::Link>"
+  ; "CaDiCaL::Vec<CaDiCaL::Link>::operator[](unsigned long)"
   ; "CaDiCaL::Vec<CaDiCaL::Watch>"
   ; "CaDiCaL::Vec<int>"
   ; "CaDiCaL::sign(int)"
@@ -97,7 +99,7 @@ Definition core_entities : list PrimString.string :=
   ; "CaDiCaL::CdclKernel::solve()"
   ]%pstring.
 
-(** Machine-checked theorem: all 80 core CaDiCaL, CDCL, preprocessing,
+(** Machine-checked theorem: the listed core CaDiCaL, CDCL, preprocessing,
     inprocessing, and witness-extension entities listed above are reported
     as strictly ["supported"] by BRiCk's checker. *)
 Theorem all_cadical_core_entities_supported :

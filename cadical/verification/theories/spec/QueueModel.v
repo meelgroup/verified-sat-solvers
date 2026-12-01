@@ -3,7 +3,9 @@
  *
  * Pure mathematical invariants for the doubly-linked decision queue.
  *)
-From Stdlib Require Import ZArith Lia.
+From Stdlib Require Import List ZArith Lia.
+
+Import ListNotations.
 
 Open Scope Z_scope.
 
@@ -110,6 +112,112 @@ Module QueueModel.
         all: try (split; [lia|intros Hp; destruct (Hfresh y ltac:(lia)) as [_ Hpf]; congruence]).
         all: try (split; [intros Hn; destruct (Hfresh x ltac:(lia)) as [Hnf' _]; congruence|lia]).
         all: try (apply qwf_next_sym0; assumption).
+  Qed.
+
+  (** The backward chain beginning at [cursor], with zero as its sentinel.
+      This is a global invariant in addition to the local link symmetry in
+      [queue_wf]. In particular a nonempty path cannot reach zero early. *)
+  Fixpoint predecessor_path (links : Z -> LinkState) (cursor : Z)
+      (vars : list Z) : Prop :=
+    match vars with
+    | [] => cursor = 0
+    | v :: rest =>
+        cursor = v /\ 0 < v /\ predecessor_path links (lk_prev (links v)) rest
+    end.
+
+  Lemma enqueue_keeps_other_predecessors q links idx v :
+    v <> idx ->
+    lk_prev (enqueue_links q links idx v) = lk_prev (links v).
+  Proof.
+    intros Hdistinct. unfold enqueue_links, upd_link.
+    destruct (Z.eqb (q_last q) 0).
+    - rewrite (proj2 (Z.eqb_neq v idx) Hdistinct). reflexivity.
+    - destruct (Z.eqb_spec v (q_last q)) as [-> | Htail]; simpl; [reflexivity |].
+      rewrite (proj2 (Z.eqb_neq v idx) Hdistinct). reflexivity.
+  Qed.
+
+  Lemma enqueue_preserves_predecessor_path q links idx vars :
+    forall cursor,
+      predecessor_path links cursor vars ->
+      ~ In idx vars ->
+      predecessor_path (enqueue_links q links idx) cursor vars.
+  Proof.
+    induction vars as [| v vars IH]; intros cursor Hpath Hfresh; [exact Hpath |].
+    destruct Hpath as (-> & Hpositive & Hpath).
+    simpl in Hfresh.
+    assert (Hdistinct : v <> idx) by tauto.
+    simpl. split; [reflexivity |]. split; [exact Hpositive |].
+    rewrite enqueue_keeps_other_predecessors by exact Hdistinct.
+    apply IH; tauto.
+  Qed.
+
+  Lemma enqueue_extends_predecessor_path q links idx vars :
+    predecessor_path links (q_last q) vars ->
+    0 < idx ->
+    idx <> q_last q ->
+    ~ In idx vars ->
+    predecessor_path (enqueue_links q links idx) (q_last (enqueue_queue q idx)) (idx :: vars).
+  Proof.
+    intros Hpath Hpositive Hdistinct Hfresh.
+    assert (Hprev : lk_prev (enqueue_links q links idx idx) = q_last q).
+    { unfold enqueue_links, upd_link.
+      destruct (Z.eqb (q_last q) 0).
+      - rewrite Z.eqb_refl. reflexivity.
+      - rewrite (proj2 (Z.eqb_neq idx (q_last q)) Hdistinct), Z.eqb_refl.
+        reflexivity. }
+    simpl. split; [reflexivity |]. split; [exact Hpositive |].
+    rewrite Hprev.
+    apply enqueue_preserves_predecessor_path; assumption.
+  Qed.
+
+  (** Functional model of the backward walk in
+      [Internal::next_decision_variable_on_queue]. Fuel is the size of the
+      available chain and bounds the proof, with no C++ counterpart. *)
+  Fixpoint search_predecessors (fuel : nat) (links : Z -> LinkState)
+      (value : Z -> Z) (cursor : Z) : option (Z * nat) :=
+    match fuel with
+    | O => None
+    | S remaining =>
+        if Z.eqb (value cursor) 0 then Some (cursor, O)
+        else
+          match search_predecessors remaining links value (lk_prev (links cursor)) with
+          | None => None
+          | Some (v, skipped) => Some (v, S skipped)
+          end
+    end.
+
+  Lemma search_predecessors_first_unassigned links value assigned chosen suffix :
+    forall cursor fuel,
+      predecessor_path links cursor (assigned ++ chosen :: suffix) ->
+      Forall (fun v => value v <> 0) assigned ->
+      value chosen = 0 ->
+      (length assigned < fuel)%nat ->
+      0 < chosen /\
+      search_predecessors fuel links value cursor = Some (chosen, length assigned).
+  Proof.
+    induction assigned as [| v assigned IH]; intros cursor fuel Hpath Hassigned Hchosen Hfuel;
+      destruct fuel as [| fuel]; try (simpl in Hfuel; lia).
+    - destruct Hpath as (-> & Hpositive & _).
+      split; [exact Hpositive |]. simpl. rewrite Hchosen. reflexivity.
+    - destruct Hpath as (-> & _ & Hrest).
+      apply Forall_cons_iff in Hassigned as [Hv Hassigned].
+      simpl in Hfuel.
+      destruct (IH _ fuel Hrest Hassigned Hchosen ltac:(lia)) as [Hpositive Hsearch].
+      split; [exact Hpositive |].
+      simpl. apply Z.eqb_neq in Hv. rewrite Hv, Hsearch. reflexivity.
+  Qed.
+
+  Corollary queue_cursor_first_unassigned q links value assigned chosen suffix :
+    predecessor_path links (q_unassigned q) (assigned ++ chosen :: suffix) ->
+    Forall (fun v => value v <> 0) assigned ->
+    value chosen = 0 ->
+    0 < chosen /\
+    search_predecessors (length (assigned ++ chosen :: suffix)) links value (q_unassigned q) =
+      Some (chosen, length assigned).
+  Proof.
+    intros Hpath Hassigned Hchosen.
+    eapply search_predecessors_first_unassigned; [exact Hpath | exact Hassigned | exact Hchosen |].
+    rewrite length_app. simpl. lia.
   Qed.
 
 End QueueModel.

@@ -3143,6 +3143,7 @@ Section SharedIngestAndExtProofs.
     let cl_in := z_slice (if Z.eqb src_kind 0 then l_orig_lits else l_elits) off len in
     List.Forall (fun l => CdclModel.valid_lit_n N l /\
                           elim_of_core c0 (SatModel.lit_var l) = false) cl_in ->
+    (src_kind = 0 -> NoDup (map SatModel.lit_var cl_in)) ->
     db0.(kdb_num_clauses) + 1 <= db0.(kdb_clause_cap) ->
     db0.(kdb_num_lits) + len <= db0.(kdb_lits_cap) ->
     w0.(kw_num_watches) + 2 <= w0.(kw_watch_cap) ->
@@ -3214,7 +3215,7 @@ Section SharedIngestAndExtProofs.
     |-- wp_method inc_tu m_inc_ingest_clause_slice [this; src_p; off_p; len_p] Q.
   Proof.
     intros HN Hmv_eq Hcwf Hlvl0 Hdb Hwwf Hllb Hiblb Hsk Hoff Hlen Hend Hcap_arr
-           cl_in Hcl_v Hrem_c Hrem_l Hrem_w.
+           cl_in Hcl_v Hcanon Hrem_c Hrem_l Hrem_w.
     subst N; set (N := c0.(kc_max_var)) in *.
     pose proof (dbwf_cnt_bnd  _ _ _ Hdb) as Hnc_b.
     pose proof (dbwf_ccap_bnd _ _ _ Hdb) as Hccb.
@@ -3364,7 +3365,7 @@ Section SharedIngestAndExtProofs.
                 Z.of_nat (length lb_cur) = N + 2 /\
                 List.Forall int_bound lb_cur /\
                 NoDup (map SatModel.lit_var (take (Z.to_nat rlen) lb_cur)) /\
-                List.Forall (fun l => In l cl_in /\
+                List.Forall (fun l => In l (z_slice arr_src off i) /\
                                       CdclModel.valid_lit_n N l /\
                                       elim_of_core c0 (SatModel.lit_var l) = false /\
                                       assign_of_core c0 l = 0)
@@ -3401,7 +3402,7 @@ Section SharedIngestAndExtProofs.
             (Hi_eq & Hi_b & Hrlen_b & Hrlen_N & Hllbc & Hiblbc & Hnd_r & Hall_r & Hcov_r))
             "(#Hmod' & Hi & Hrlen & Hku_l & Hst & Hk & Hpu & Hpo & Hao & Hkst & Hpe & Hae & Hplb & Halb & Hcore & Hdb & Hwatch & Hsrc & Hoff & Hlen & HQ)".
           replace i with len in * by lia.
-          fold cl_in in Hcov_r.
+          fold cl_in in Hcov_r, Hall_r.
           assert (Hrlen_ib : int_bound rlen) by (unfold int_bound, MAX_KERNEL_VARS in *; lia).
           iStep (wp_cmp_locals inc_tu _ Blt "i"%pstring "len"%pstring i_p len_p 1 qlen len len false)
             with "Hi Hlen";
@@ -3736,6 +3737,28 @@ Section SharedIngestAndExtProofs.
           iApply wp_decl_int_const; [exact int_bound_0|]; iIntros (lit_p) "Hlit".
           set (lit := z_nth arr_src (off + i) 0).
           assert (Hlk_src : arr_src !! Z.to_nat (off + i) = Some lit) by (apply lookup_lt_z_nth; lia).
+          assert (Hsnoc : z_slice arr_src off (i + 1) = z_slice arr_src off i ++ [lit])
+            by (apply z_slice_snoc; [exact Hoff | lia | exact Hlk_src]).
+          assert (Hprefix : take (Z.to_nat (i + 1)) cl_in = z_slice arr_src off (i + 1)).
+          { unfold cl_in, z_slice. rewrite take_take Nat.min_l; [reflexivity | lia]. }
+          assert (Hseen_prefix : forall x, In x (z_slice arr_src off i) ->
+                                           In x (z_slice arr_src off (i + 1))).
+          { intros x Hx; rewrite Hsnoc; apply in_or_app; left; exact Hx. }
+          assert (Hprefix_full : forall x, In x (z_slice arr_src off i) -> In x cl_in).
+          { intros x Hx. rewrite -{1}(take_drop (Z.to_nat (i + 1)) cl_in) Hprefix.
+            apply in_or_app; left; exact (Hseen_prefix x Hx). }
+          assert (Hfresh : src_kind = 0 ->
+            ~ In (SatModel.lit_var lit) (map SatModel.lit_var (z_slice arr_src off i))).
+          { intros Hsk0. pose proof (Hcanon Hsk0) as Hnd.
+            rewrite -{1}(take_drop (Z.to_nat (i + 1)) cl_in) Hprefix Hsnoc !map_app in Hnd.
+            apply NoDup_app_iff_In in Hnd as [Hnd _].
+            apply NoDup_remove_2 in Hnd. rewrite app_nil_r in Hnd. exact Hnd. }
+          assert (Hall_next : List.Forall
+            (fun l => In l (z_slice arr_src off (i + 1)) /\ CdclModel.valid_lit_n N l /\
+                      elim_of_core c0 (SatModel.lit_var l) = false /\ assign_of_core c0 l = 0)
+            (take (Z.to_nat rlen) lb_cur)).
+          { eapply List.Forall_impl; [|exact Hall_r].
+            intros x [Hin Hx]; exact (conj (Hseen_prefix x Hin) Hx). }
           assert (Hlit_in : In lit cl_in)
             by (exact (lookup_in_z_slice arr_src off len i lit Hoff Hi_lt Hlk_src)).
           assert (Hlit_ve : CdclModel.valid_lit_n N lit /\ elim_of_core c0 (SatModel.lit_var lit) = false).
@@ -3848,6 +3871,32 @@ Section SharedIngestAndExtProofs.
                   [discriminate | reflexivity | exact Hlit_ib | exact Hnlit_ib |].
                 iIntros (nlit_p) "Hlit Hnlit".
                 iApply wp_decl_int_const; [exact int_bound_0|]; iIntros (j_p) "Hj".
+                set (j0 := if Z.eqb src_kind 0 then rlen else 0).
+                match goal with |- context [wp_block inc_tu ?rho (_ :: ?ss) ?K] =>
+                  set (rho_j := rho); set (ss_j := ss); set (K_j := K)
+                end.
+                iAssert (src_p |-> primR Tint qsrc$m (Vint src_kind) -*
+                         rlen_p |-> primR Tint 1$m (Vint rlen) -*
+                         j_p |-> primR Tint 1$m (Vint j0) -*
+                         wp_block inc_tu rho_j ss_j K_j)%I
+                  with "[- Hsrc Hrlen Hj]" as "Hjoin_j"; last first.
+                { iStep (wp_block_if_then_r inc_tu _ _ _ _ _ (Z.eqb src_kind 0)
+                            (src_p |-> primR Tint qsrc$m (Vint src_kind)))
+                    with "Hsrc";
+                    [intros ?; apply wp_cmp_local_const;
+                     [reflexivity | exact Hsk_ib | exact int_bound_0 |
+                      simpl; destruct (Z.eqb_spec src_kind 0); solve_cmp] |].
+                  iSplit; iIntros (Hbranch) "Hsrc".
+                  - subst j0; rewrite Hbranch.
+                    iStep (wp_stmt_set_local_var inc_tu _ "j"%pstring "rlen"%pstring _ _
+                             j_p rlen_p 1 0 rlen) with "Hj Hrlen";
+                      [exact cadical_inc_tu_cpp17 | reflexivity | reflexivity |].
+                    iIntros "Hj Hrlen". iApply wp_block_nil. iApply Kseq_elim_normal.
+                    iApply ("Hjoin_j" with "Hsrc Hrlen Hj").
+                  - subst j0; rewrite Hbranch.
+                    iApply ("Hjoin_j" with "Hsrc Hrlen Hj"). }
+                iIntros "Hsrc Hrlen Hj".
+                unfold rho_j, ss_j, K_j; clear rho_j ss_j K_j.
                 set (Inv_j := fun (rem_j : nat) =>
                   (Exists (j : Z) (dup_b : bool),
                      [| j = rlen - Z.of_nat rem_j /\
@@ -3881,7 +3930,7 @@ Section SharedIngestAndExtProofs.
                      off_p |-> primR Tint qoff$m (Vint off) **
                      len_p |-> primR Tint qlen$m (Vint len) **
                      PostQ_in)%I).
-                iApply (wp_block_while_fuel inc_tu _ _ _ _ _ Inv_j (Z.to_nat rlen)
+                iApply (wp_block_while_fuel inc_tu _ _ _ _ _ Inv_j (Z.to_nat (rlen - j0))
                           with "[Hj Hdup Hnlit Hcur Hlit Hpos Hi Hrlen Hku_l Hst Hk Hpu Hpo Hao Hkst Hpe Hae Hplb Halb Hcore Hdb Hwatch Hsrc Hoff Hlen HQ]").
                 ** (* `rem_j = 0` (`j = rlen`): `if (!dup) { k->learnt_buf[rlen] = lit; rlen = rlen + 1; }` *)
                    unfold Inv_j.
@@ -3966,8 +4015,10 @@ Section SharedIngestAndExtProofs.
                        split; [unfold lb_next; apply Forall_insert_Z; [exact Hiblbc | exact Hlit_ib] |].
                        rewrite Htk_next.
                        split; [exact Hnd_snoc | split].
-                       +++ apply Forall_app; split; [exact Hall_r |].
-                           constructor; [exact (conj Hlit_in (conj Hvlit (conj Hel_lit Heq0))) | constructor].
+                       +++ apply Forall_app; split; [exact Hall_next |].
+                           constructor; [|constructor].
+                           split; [rewrite Hsnoc; apply in_or_app; right; simpl; auto |].
+                           exact (conj Hvlit (conj Hel_lit Heq0)).
                        +++ intros x Hx.
                            rewrite (z_slice_snoc arr_src off i lit Hoff ltac:(lia) Hlk_src) in Hx.
                            apply in_app_or in Hx as [Hx_prev | [<- | []]].
@@ -3994,7 +4045,7 @@ Section SharedIngestAndExtProofs.
                        iApply Kloop_elim_normal. iNext.
                        unfold Inv_i. iExists (i + 1), rlen, lb_cur. iFrame "∗ #". iPureIntro.
                        split; [lia | split; [lia | split; [lia | split; [exact Hrlen_N |
-                         split; [exact Hllbc | split; [exact Hiblbc | split; [exact Hnd_r | split; [exact Hall_r |]]]]]]]].
+                         split; [exact Hllbc | split; [exact Hiblbc | split; [exact Hnd_r | split; [exact Hall_next |]]]]]]]].
                        intros x Hx.
                        rewrite (z_slice_snoc arr_src off i lit Hoff ltac:(lia) Hlk_src) in Hx.
                        apply in_app_or in Hx as [Hx_prev | [<- | []]];
@@ -4046,7 +4097,7 @@ Section SharedIngestAndExtProofs.
                          { apply In_iff_lookup; exists (Z.to_nat j).
                            rewrite lookup_take_lt; [exact Hlk_prev | lia]. }
                          rewrite List.Forall_forall in Hall_r.
-                         rewrite -Htaut; exact (proj1 (Hall_r prev Hprev_in_r)). }
+                         rewrite -Htaut; apply Hprefix_full; exact (proj1 (Hall_r prev Hprev_in_r)). }
                        assert (Hsat_taut : forall V, SatModel.sat_cnf V F0 -> SatModel.sat_clause V cl_in).
                        { intros V _. unfold SatModel.sat_clause; apply List.Exists_exists.
                          destruct (SatModel.eval_lit V lit) eqn:Hevl;
@@ -4099,8 +4150,18 @@ Section SharedIngestAndExtProofs.
                            *** intros Hin; apply in_app_or in Hin as [Hin | [Hbad | []]];
                                  [exact (Hnnlit Hin) | congruence].
                 ** (* Establish `Inv_j`: *)
-                   unfold Inv_j. iExists 0, false. iFrame "∗ #". iPureIntro.
-                   split; [lia | split; [lia | split; [simpl; split; [discriminate | intros []] | simpl; intros []]]].
+                   unfold Inv_j. iExists j0, false. iFrame "∗ #". iPureIntro.
+                   unfold j0; destruct (Z.eqb_spec src_kind 0) as [Hsk0 | Hskn].
+                   --- split; [lia | split; [lia |]].
+                       rewrite List.Forall_forall in Hall_r.
+                       assert (Hmiss : forall x, SatModel.lit_var x = SatModel.lit_var lit ->
+                                                   ~ In x (take (Z.to_nat rlen) lb_cur)).
+                       { intros x Hvar Hin. apply (Hfresh Hsk0).
+                         rewrite <- Hvar; apply in_map; exact (proj1 (Hall_r x Hin)). }
+                       split.
+                       +++ split; [discriminate | intros Hin; exfalso; exact (Hmiss lit eq_refl Hin)].
+                       +++ apply Hmiss. unfold SatModel.lit_var. apply Z.abs_opp.
+                   --- split; [lia | split; [lia | split; [simpl; split; [discriminate | intros []] | simpl; intros []]]].
              ++ (* `cur != 0` (so `cur = -1`): falsified at level 0 -> `i = i + 1`! *)
                 iIntros (Hne0) "Hcur". apply bool_decide_eq_false in Hne0.
                 assert (Hcur_m1 : cur = -1) by lia.
@@ -4114,7 +4175,7 @@ Section SharedIngestAndExtProofs.
                 iApply Kloop_elim_normal. iNext.
                 unfold Inv_i. iExists (i + 1), rlen, lb_cur. iFrame "∗ #". iPureIntro.
                 split; [lia | split; [lia | split; [lia | split; [exact Hrlen_N |
-                  split; [exact Hllbc | split; [exact Hiblbc | split; [exact Hnd_r | split; [exact Hall_r |]]]]]]]].
+                  split; [exact Hllbc | split; [exact Hiblbc | split; [exact Hnd_r | split; [exact Hall_next |]]]]]]]].
                 intros x Hx.
                 rewrite (z_slice_snoc arr_src off i lit Hoff ltac:(lia) Hlk_src) in Hx.
                 apply in_app_or in Hx as [Hx_prev | [<- | []]];
@@ -12291,7 +12352,7 @@ Section IncRestoreAndSyncMethod.
                               io0.(l_orig_lits) e0.(l_elits) lb_c c_cur db_cur w_cur Qm
                               HN_b Hmv_c Hcwf_c Hlv_c Hdb_c Hwwf_c Hllb Hiblb
                               (or_intror eq_refl) Heoff_ge Hesz_b ltac:(simpl; lia) ltac:(simpl; lia)
-                              Hcl_re_v ltac:(lia) ltac:(lia) ltac:(lia)
+                              Hcl_re_v ltac:(discriminate) ltac:(lia) ltac:(lia) ltac:(lia)
                               with "[$Hst $Hk $Hpu $Hpols_p $Haols_a $Hkst $Hpel_p $Hael_a $Hplb_p $Halb_a $Hcore $Hdb $Hwatch $Hpa1 $Hpa2 $Hpa3 Heoff Hesz HQm]").
                     iIntros (rp pu' lb' c' db' w' Hp_ing)
                       "Hst Hk Hpu Hpols_p Haols_a Hkst Hpel_p Hael_a Hplb_p Halb_a Hcore Hdb Hwatch Hpa1 Hpa2 Hpa3 Hrp".
@@ -12828,7 +12889,8 @@ Section IncRestoreAndSyncMethod.
                           io0.(l_orig_lits) e0.(l_elits) lb_nc c_nc db_nc w_nc Qm
                           HN_b Hmv_nc Hcwf_nc Hlv_nc Hdb_nc Hwwf_nc Hllb_nc Hiblb_nc
                           (or_introl eq_refl) Hooff_ge ltac:(lia) ltac:(simpl; lia) ltac:(simpl; lia)
-                          Hocl_nel ltac:(lia) ltac:(lia) ltac:(lia)
+                          Hocl_nel (fun _ => iowf_orig_nodup _ _ _ Horig0 nc ltac:(lia))
+                          ltac:(lia) ltac:(lia) ltac:(lia)
                           with "[$Hst $Hk $Hpu $Hpols_p $Haols_a $Hkst $Hpel_p $Hael_a $Hplb_p $Halb_a $Hcore $Hdb $Hwatch $Hpa1 $Hpa2 $Hpa3 Hooff Holen HQm]").
                 iIntros (rp pu' lb' c' db' w' Hp_ing)
                   "Hst Hk Hpu Hpols_p Haols_a Hkst Hpel_p Hael_a Hplb_p Halb_a Hcore Hdb Hwatch Hpa1 Hpa2 Hpa2' Hrp".
@@ -13599,7 +13661,8 @@ Section IncRestoreAndSyncMethod.
                           io0.(l_orig_lits) e0.(l_elits) lb_rc c_rc db_rc w_rc Qm
                           HN_b Hmv_rc Hcwf_rc Hlv_rc Hdb_rc Hwwf_rc Hllb_rc Hiblb_rc
                           (or_introl eq_refl) Hooff_ge ltac:(lia) ltac:(simpl; lia) ltac:(simpl; lia)
-                          Hocl_nel ltac:(lia) ltac:(lia) ltac:(lia)
+                          Hocl_nel (fun _ => iowf_orig_nodup _ _ _ Horig0 rc ltac:(lia))
+                          ltac:(lia) ltac:(lia) ltac:(lia)
                           with "[$Hst $Hk $Hpu $Hpols_p $Haols_a $Hkst $Hpel_p $Hael_a $Hplb_p $Halb_a $Hcore $Hdb $Hwatch $Hpa1 $Hpa2 $Hpa3 Hooff Holen HQm]").
                 iIntros (rp pu' lb' c' db' w' Hp_ing)
                   "Hst Hk Hpu Hpols_p Haols_a Hkst Hpel_p Hael_a Hplb_p Halb_a Hcore Hdb Hwatch Hpa1 Hpa2 Hpa2' Hrp".

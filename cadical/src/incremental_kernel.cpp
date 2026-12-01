@@ -786,6 +786,10 @@ void IncrementalKernel::ingest_clause_slice (int src_kind, int off, int len) {
       bool dup = false;
       int neg_lit = -lit;
       int j = 0;
+      // Finalized original clauses already have distinct variables.
+      if (src_kind == 0) {
+        j = rlen;
+      }
       while (j < rlen) {
         int prev = k->learnt_buf[j];
         if (prev == neg_lit) {
@@ -4116,6 +4120,9 @@ bool IncrementalKernel::check_candidate_phases_sat () {
               sat = true;
             }
           }
+          if (sat) {
+            break;
+          }
           j = j + 1;
         }
         if (!sat) {
@@ -4148,6 +4155,9 @@ bool IncrementalKernel::check_phases_orig_sat () {
         if (ph < 0) {
           sat = true;
         }
+      }
+      if (sat) {
+        break;
       }
       j = j + 1;
     }
@@ -4314,6 +4324,9 @@ void IncrementalKernel::warmup_round () {
             sat = true;
           }
         }
+        if (sat) {
+          break;
+        }
         j = j + 1;
       }
       if (!sat) {
@@ -4428,6 +4441,9 @@ int IncrementalKernel::walk_round () {
                 if (ph < 0) {
                   sat = true;
                 }
+              }
+              if (sat) {
+                break;
               }
               j = j + 1;
             }

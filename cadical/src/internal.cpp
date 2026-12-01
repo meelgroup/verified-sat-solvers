@@ -988,28 +988,72 @@ int Internal::local_search () {
 //
 IncrementalKernel *Internal::ensure_verified_inc () {
   if (!verified_inc) {
-    const int init_cap =
+    const int declared =
         (external && external->max_var > max_var) ? external->max_var : max_var;
-    verified_inc = new IncrementalKernel (init_cap > 64 ? init_cap : 64);
+    constexpr int max_kernel_vars = 10000000;
+    // Reserve the same extra slots as streaming insertion. Otherwise a fully
+    // used DIMACS header can trigger a doubling near the end of input.
+    const int init_cap = declared <= max_kernel_vars
+                             ? std::min (declared + 64, max_kernel_vars)
+                             : declared;
+    verified_inc = new IncrementalKernel (init_cap);
   }
   return verified_inc;
 }
 
 void Internal::verified_inc_add (int elit) {
+  // Use the pending clause itself to track small clauses. For longer clauses
+  // index the first occurrence of each variable by its polarity.
+  constexpr int indexed_clause_size = 32;
   verified_inc_cached_sat = false;
   IncrementalKernel *inc = ensure_verified_inc ();
   if (elit) {
     const int ev = abs (elit);
-    if (ev + 64 > inc->var_cap)
-      inc->host_ensure_var_cap (ev + 64);
-  } else if (!inc->add_buf_taut &&
-             (inc->num_orig_clauses == inc->orig_clause_cap ||
-              inc->add_buf_len > inc->orig_lits_cap - inc->num_orig_lits)) {
+    const int min_vars = std::min<int64_t> (int64_t (ev) + 64, INT_MAX);
+    if (min_vars > inc->var_cap)
+      inc->host_ensure_var_cap (min_vars);
+    if (ev > inc->var_cap)
+      return;
+
+    if (inc->add_buf_len < indexed_clause_size - 1 || inc->add_buf_taut) {
+      inc->add_lit (elit);
+      return;
+    }
+    if (verified_inc_add_signs.size () <= (size_t) inc->var_cap)
+      verified_inc_add_signs.resize ((size_t) inc->var_cap + 1);
+
+    if (inc->add_buf_len == indexed_clause_size - 1) {
+      inc->add_lit (elit);
+      if (inc->add_buf_len == indexed_clause_size)
+        for (int i = 0; i < inc->add_buf_len; ++i) {
+          const int lit = inc->add_buf[i];
+          verified_inc_add_signs[abs (lit)] = lit > 0 ? 1 : -1;
+        }
+    } else {
+      inc->ensure_var (ev);
+      signed char &mark = verified_inc_add_signs[ev];
+      const signed char sign = elit > 0 ? 1 : -1;
+      if (!mark) {
+        assert (inc->add_buf_len < inc->k->max_var);
+        inc->add_buf[inc->add_buf_len++] = elit;
+        mark = sign;
+      } else if (mark != sign)
+        inc->add_buf_taut = true;
+    }
+    return;
+  }
+
+  if (!inc->add_buf_taut &&
+      (inc->num_orig_clauses == inc->orig_clause_cap ||
+       inc->add_buf_len > inc->orig_lits_cap - inc->num_orig_lits)) {
     // Only the clause terminator writes to the original-clause archive.
     inc->host_grow_orig_caps (inc->num_orig_clauses + 1,
                              inc->num_orig_lits + inc->add_buf_len);
   }
-  inc->add_lit (elit);
+  if (inc->add_buf_len >= indexed_clause_size)
+    for (int i = 0; i < inc->add_buf_len; ++i)
+      verified_inc_add_signs[abs (inc->add_buf[i])] = 0;
+  inc->add_lit (0);
 }
 
 void Internal::verified_inc_assume (int elit) {

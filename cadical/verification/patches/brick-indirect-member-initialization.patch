@@ -1,0 +1,162 @@
+--- a/rocq-skylabs-brick/theories/lang/cpp/logic/func.v
++++ b/rocq-skylabs-brick/theories/lang/cpp/logic/func.v
+@@ -742,11 +742,12 @@
+ (** ** Weakest precondition of a constructor *)
+ 
+ (**
+-Initialization of members in the initializer list
++Initialization of members in the initializer list.
+ *)
+-Definition wpi_members `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ρ : region)
+-    (cls : globname) (this : ptr) (inits : list Initializer) :=
+-  fix wpi_members (members : list Member) (Q : epred) : mpred :=
++Definition wpi_members_with `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ρ : region)
++    (indirect : Member -> list Initializer -> epred -> mpred)
++    (cls : globname) (this : ptr) (inits : list Initializer) : list Member -> epred -> mpred :=
++  fix run (members : list Member) (Q : epred) : mpred :=
+   match members with
+   | nil => Q
+   | m :: members =>
+@@ -759,58 +760,109 @@
+     in
+     match List.filter initializer_for inits with
+     | nil =>
+-      (*
+-      there is no initializer for this member, so we "default
+-      initialize" it (see https://eel.is/c++draft/dcl.init#general-7 )
+-      *)
+-      let* frees :=
+-        default_initialize tu m.(mem_type)
+-          (this ,, _field (Field cls m.(mem_name)))
+-      in
++      (* [dcl.init]: an omitted member is default-initialized. *)
++      let* frees := default_initialize tu m.(mem_type) (this ,, _field (Field cls m.(mem_name))) in
+       let* := interp tu frees in
+-      wpi_members members Q
++      run members Q
+     | i :: is' =>
+       match i.(init_path) with
+-      | InitField _ (* = m.(mem_name) *) =>
++      | InitField _ =>
+         match is' with
+-        | nil =>
+-          (* there is a *unique* initializer for this field *)
+-          wpi tu ρ cls this m.(mem_type) i (wpi_members members Q)
+-        | _ =>
+-          (* there are multiple initializers for this field *)
+-          ERROR ("multiple initializers for field", (cls, m))
++        | nil => wpi tu ρ cls this m.(mem_type) i (run members Q)
++        | _ => ERROR ("multiple initializers for field", (cls, m))
+         end
+-      | InitIndirect _ _ =>
+-        (*
+-        this is initializing an object via sub-objets using indirect
+-        initialization.
++      | InitIndirect _ _ => indirect m (i :: is') (run members Q)
++      | _ => False%I
++      end
++    end
++  end.
+ 
+-        TODO currently not supported
+-        *)
+-        UNSUPPORTED ("indirect initialization", (cls, m))
+-      | _ => False%I (* unreachable due to the filter *)
++Definition wpi_unsupported_member `{Σ : cpp_logic} (cls : globname)
++    (m : Member) (_ : list Initializer) (_ : epred) : mpred :=
++  UNSUPPORTED ("indirect initialization", (cls, m)).
++
++(** Strip the validated path to a direct child of an anonymous member.
++    Lookup of the full layout happens in the program environment, which
++    is fixed when the current translation unit is weakened. *)
++Definition rebase_indirect_member (member : field_name.t) (inner : globname)
++    (fields : list Member) (i : Initializer) : option Initializer :=
++  match i.(init_path) with
++  | InitIndirect [(outer, ty)] leaf =>
++      if bool_decide (outer = member /\ ty = inner) &&
++         existsb (fun f => bool_decide (f.(mem_name) = leaf)) fields
++      then Some (Build_Initializer (InitField leaf) i.(init_init))
++      else None
++  | _ => None
++  end.
++
++Definition wpi_indirect_member `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ρ : region)
++    (cls : globname) (this : ptr) (m : Member) (inits : list Initializer) (Q : epred) : mpred :=
++  let unsupported := wpi_unsupported_member cls m inits Q in
++  match m.(mem_name), m.(mem_type) with
++  | (Nfirst_child _ | Nanon _), Tnamed inner =>
++    match σ.(genv_tu).(types) !! inner with
++    | Some (Gstruct layout) =>
++      match layout.(s_bases) with
++      | nil =>
++        let project := rebase_indirect_member m.(mem_name) inner layout.(s_fields) in
++        let child_inits := omap project inits in
++        if bool_decide (length child_inits = length inits) then
++          let child := this ,, _field (Field cls m.(mem_name)) in
++          child |-> svalid_members inner ((fun f => (f.(mem_name), f.(mem_type))) <$> layout.(s_fields)) -*
++          wp_init_identity child tu inner
++            (wpi_members_with tu ρ (wpi_unsupported_member inner) inner child child_inits layout.(s_fields)
++              (child |-> structR inner 1$m -* Q))
++        else unsupported
++      | _ => unsupported
+       end
++    | _ => unsupported
+     end
++  | _, _ => unsupported
+   end.
+ 
++Definition wpi_members `{Σ : cpp_logic, σ : genv} (tu : translation_unit) (ρ : region)
++    (cls : globname) (this : ptr) (inits : list Initializer) : list Member -> epred -> mpred :=
++  wpi_members_with tu ρ (wpi_indirect_member tu ρ cls this) cls this inits.
++
+ Section with_cpp.
+   Context `{Σ : cpp_logic, σ : genv}.
+   Implicit Types (p : ptr) (Q : epred).
+ 
+-  Lemma wpi_members_frame tu tu' ρ cls this inits flds Q Q' :
++  #[local] Lemma wpi_members_with_frame tu tu' ρ indirect indirect' cls this inits flds Q Q' :
+     sub_module tu tu' ->
+-    Q -* Q'
+-    |-- wpi_members tu ρ cls this inits flds Q -* wpi_members tu' ρ cls this inits flds Q'.
++    (forall m init P P', P -* P' |-- indirect m init P -* indirect' m init P') ->
++    Q -* Q' |-- wpi_members_with tu ρ indirect cls this inits flds Q -*
++                wpi_members_with tu' ρ indirect' cls this inits flds Q'.
+   Proof.
+-    intros. move: Q Q'. induction flds; intros; first done. cbn.
++    intros Hsub Hindirect. move: Q Q'. induction flds; intros; first done. cbn.
+     case_match.
+     { iIntros "a"; iApply default_initialize_frame; [done|].
+       iIntros (?); iApply interp_frame_strong; [done|]. by iApply IHflds. }
+-    { case_match; eauto.
+-      case_match; eauto.
+-      iIntros "a".
+-      iApply wpi_frame; [done|].
+-      by iApply IHflds. }
++    destruct (init_path i); try (iIntros "_ $").
++    all: try (iIntros "a"; iApply Hindirect; by iApply IHflds).
++    case_match; [|iIntros "_ $"].
++    iIntros "a". iApply wpi_frame; [done|]. by iApply IHflds.
++  Qed.
++
++  #[local] Lemma wpi_indirect_member_frame tu tu' ρ cls this member init Q Q' :
++    sub_module tu tu' ->
++    Q -* Q' |-- wpi_indirect_member tu ρ cls this member init Q -*
++                wpi_indirect_member tu' ρ cls this member init Q'.
++  Proof.
++    intros Hsub. unfold wpi_indirect_member. repeat case_match; try (iIntros "_ $").
++    all: iIntros "H"; iApply wand_frame; iApply wp_init_identity_frame; [exact Hsub|].
++    all: iApply wpi_members_with_frame; [exact Hsub|intros; iIntros "_ $"|].
++    all: iApply wand_frame; iExact "H".
++  Qed.
++
++  Lemma wpi_members_frame tu tu' ρ cls this inits flds Q Q' :
++    sub_module tu tu' ->
++    Q -* Q'
++    |-- wpi_members tu ρ cls this inits flds Q -* wpi_members tu' ρ cls this inits flds Q'.
++  Proof.
++    intros Hsub. unfold wpi_members.
++    apply wpi_members_with_frame; [exact Hsub|].
++    intros. apply wpi_indirect_member_frame, Hsub.
+   Qed.
+ End with_cpp.
+ 

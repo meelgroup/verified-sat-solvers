@@ -85,7 +85,7 @@ extern "C" {
 #include "phases.hpp"
 #include "profile.hpp"
 #include "proof.hpp"
-#include "queue.hpp"
+#include "queue_search.hpp"
 #include "radix.hpp"
 #include "random.hpp"
 #include "range.hpp"
@@ -292,6 +292,7 @@ struct Internal {
   struct IncrementalKernel *verified_inc;
   bool verified_inc_active;
   bool verified_inc_cached_sat = false;
+  vector<signed char> verified_inc_add_signs;
 
   size_t num_assigned; // check for satisfied
 
@@ -414,10 +415,9 @@ struct Internal {
   // Unsigned literals (abs) with checks.
   //
   int vidx (int lit) const {
-    int idx;
     assert (lit);
     assert (lit != INT_MIN);
-    idx = abs (lit);
+    int idx = lit < 0 ? -lit : lit;
     assert (idx <= max_var);
     return idx;
   }

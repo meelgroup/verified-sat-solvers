@@ -1651,6 +1651,7 @@ Section SearchLocalSteppers.
        (Sseq [Sif None None (Ebinop Blt (Ecast Cl2r (Evar "ph"%pstring Tint)) (Eint 0 Tint) Tbool)
                 (Sseq [Sexpr (Eassign (Evar "sat"%pstring Tbool) (Ebool true) Tbool)])
                 (Sseq [])]);
+     Sif None None (Ecast Cl2r (Evar "sat"%pstring Tbool)) (Sseq [Sbreak]) Sskip;
      Sexpr (Eassign (Evar "j"%pstring Tint)
              (Ebinop Badd (Ecast Cl2r (Evar "j"%pstring Tint)) (Eint 1 Tint) Tint) Tint)].
 
@@ -1683,7 +1684,7 @@ Section SearchLocalSteppers.
     len_p |-> primR Tint qlen$m (Vint len) **
     sat_p |-> primR Tbool 1$m (Vbool false) **
     j_p   |-> primR Tint 1$m (Vint 0) **
-    (Forall sat_res : bool,
+    (Forall (sat_res : bool) (j_end : Z),
        [| sat_res = true <-> SatModel.sat_clause (phase_val bphs) (z_slice l_db_lits off len) |] -*
        this ,, _field (Field inc_cls (field_name.Id "k"%pstring)) |-> primR k_ptr_ty qfk$m (Vptr kp) -*
        this |-> structR inc_cls qs$m -*
@@ -1695,7 +1696,7 @@ Section SearchLocalSteppers.
        off_p |-> primR Tint qoff$m (Vint off) -*
        len_p |-> primR Tint qlen$m (Vint len) -*
        sat_p |-> primR Tbool 1$m (Vbool sat_res) -*
-       j_p   |-> primR Tint 1$m (Vint len) -*
+       j_p   |-> primR Tint 1$m (Vint j_end) -*
        wp_block inc_tu ρ ss K)
     |-- wp_block inc_tu ρ
           (Swhile None
@@ -1722,7 +1723,7 @@ Section SearchLocalSteppers.
          sat_p |-> primR Tbool 1$m (Vbool sat_cur) **
          j_p   |-> primR Tint 1$m (Vint j))%I).
     set (Post :=
-      (Exists sat_res : bool,
+      (Exists (sat_res : bool) (j_end : Z),
          [| sat_res = true <-> SatModel.sat_clause (phase_val bphs) (z_slice l_db_lits off len) |] **
          this ,, _field (Field inc_cls (field_name.Id "k"%pstring)) |-> primR k_ptr_ty qfk$m (Vptr kp) **
          this |-> structR inc_cls qs$m **
@@ -1734,7 +1735,7 @@ Section SearchLocalSteppers.
          off_p |-> primR Tint qoff$m (Vint off) **
          len_p |-> primR Tint qlen$m (Vint len) **
          sat_p |-> primR Tbool 1$m (Vbool sat_res) **
-         j_p   |-> primR Tint 1$m (Vint len))%I).
+         j_p   |-> primR Tint 1$m (Vint j_end))%I).
     assert (Hlen_ib : int_bound len) by (unfold int_bound, MAX_KERNEL_VARS in *; lia).
     assert (Hoff_ib : int_bound off) by (unfold int_bound, MAX_ARENA_CAP in *; lia).
     iApply (wp_block_while_brk ρ _ scan_db_clause_body ss K Inv Post (Z.to_nat len)).
@@ -1747,7 +1748,7 @@ Section SearchLocalSteppers.
         [exact Hlj | exact Hllen | exact Hlen_ib | exact Hlen_ib | solve_cmp |].
       iIntros (ft Hft) "[Hj Hlen]".
       iSplitR; [iPureIntro; exact (conj eq_refl Hft)|].
-      iExists sat_cur; iFrame; iPureIntro; exact Hsat_iff.
+      iExists sat_cur, len; iFrame; iPureIntro; exact Hsat_iff.
     - (* Fuel S n: *)
       intros n; unfold Inv, Post.
       iIntros "(%j & %sat_cur & (%Hj_b & %HremS & %Hsat_iff) & #Hmod & Hk & Hst & Hkst & Hpdl & Hldl & Hpbp & Hlbp & Hoff & Hlen & Hsat & Hj)".
@@ -1797,7 +1798,8 @@ Section SearchLocalSteppers.
                lit_p |-> primR Tint 1$m (Vint lit) -*
                ph_p  |-> primR Tint 1$m (Vint ph) -*
                wp_block inc_tu _
-                 [Sexpr (Eassign (Evar "j"%pstring Tint)
+                 [Sif None None (Ecast Cl2r (Evar "sat"%pstring Tbool)) (Sseq [Sbreak]) Sskip;
+                  Sexpr (Eassign (Evar "j"%pstring Tint)
                           (Ebinop Badd (Ecast Cl2r (Evar "j"%pstring Tint)) (Eint 1 Tint) Tint) Tint)]
                  (Kdel_int ph_p (Kdel_int lv_p (Kdel_int lit_p (Kdel_int p_p
                     (Kloop_brk (Inv n) Post))))))
@@ -1861,20 +1863,50 @@ Section SearchLocalSteppers.
              iEval (rewrite -(f_equal Vbool Hsn)) in "Hsat".
              iApply ("Hjoin" with "Hsat Hlit Hph").
       + iIntros "Hsat Hlit Hph".
-        iStep (wp_stmt_op_local_const inc_tu _ "j"%pstring Badd _ _ j_p j 1 (j + 1)) with "Hj";
-          [exact cadical_inc_tu_cpp17 | repeat (apply local_Rbind_ne; [discriminate|]); exact Hlj |
-           exact Hj_ib | exact int_bound_1 | exact Hj1_ib | reflexivity |].
-        iIntros "Hj". iApply wp_block_nil.
-        iApply (Kdel_int_elim ph_p ph);   [exact Logic.I | iFrame "Hph"].
-        iApply (Kdel_int_elim lv_p (Z.abs lit)); [exact Logic.I | iFrame "Hlv"].
-        iApply (Kdel_int_elim lit_p lit); [exact Logic.I | iFrame "Hlit"].
-        iApply (Kdel_int_elim p_p (off + j)); [exact Logic.I | iFrame "Hp"].
-        iApply Kloop_brk_normal. iNext.
-        unfold Inv. iExists (j + 1), sat_nxt. iFrame "Hmod Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj".
-        iPureIntro. split; [lia | split; [lia|]].
-        rewrite (z_slice_snoc l_db_lits off j lit Hoff (proj1 Hj_b) Hlit_lk).
-        rewrite sat_clause_snoc_iff.
-        unfold sat_nxt, ev_lit. rewrite orb_true_iff Hsat_iff. reflexivity.
+        iStep (wp_block_if_then_r inc_tu _ _ _ _ _ sat_nxt
+                  (sat_p |-> primR Tbool 1$m (Vbool sat_nxt))) with "Hsat";
+          [intros ?; apply wp_op_local_bool_only;
+           repeat (apply local_Rbind_ne; [discriminate|]); exact Hlsat |].
+        iSplit.
+        * iIntros (Hsat_true) "Hsat".
+          iApply wp_block_break.
+          cbn [Kseq Kseq_inner].
+          iApply (Kdel_int_elim ph_p ph); [exact Logic.I | iFrame "Hph"].
+          iApply (Kdel_int_elim lv_p (Z.abs lit)); [exact Logic.I | iFrame "Hlv"].
+          iApply (Kdel_int_elim lit_p lit); [exact Logic.I | iFrame "Hlit"].
+          iApply (Kdel_int_elim p_p (off + j)); [exact Logic.I | iFrame "Hp"].
+          iApply Kloop_brk_break.
+          unfold Post; iExists sat_nxt, j.
+          iFrame "Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj".
+          iPureIntro. split; [intros _ | intros _; exact Hsat_true].
+          unfold sat_nxt in Hsat_true.
+          apply orb_true_iff in Hsat_true as [Hprev | Hhit].
+          -- pose proof (proj1 Hsat_iff Hprev) as Hsat_pre.
+             assert (Htake : take (Z.to_nat j) (z_slice l_db_lits off len) =
+                             z_slice l_db_lits off j).
+             { unfold z_slice. rewrite take_take Nat.min_l; [reflexivity | lia]. }
+             unfold SatModel.sat_clause in *.
+             apply List.Exists_exists in Hsat_pre as [w [Hw Heval]].
+             apply List.Exists_exists. exists w. split; [|exact Heval].
+             rewrite -{1}(take_drop (Z.to_nat j) (z_slice l_db_lits off len)) Htake.
+             apply in_or_app. left. exact Hw.
+          -- unfold SatModel.sat_clause. apply List.Exists_exists.
+             exists lit. exact (conj Hlit_in Hhit).
+        * iIntros (_) "Hsat".
+          iStep (wp_stmt_op_local_const inc_tu _ "j"%pstring Badd _ _ j_p j 1 (j + 1)) with "Hj";
+            [exact cadical_inc_tu_cpp17 | repeat (apply local_Rbind_ne; [discriminate|]); exact Hlj |
+             exact Hj_ib | exact int_bound_1 | exact Hj1_ib | reflexivity |].
+          iIntros "Hj". iApply wp_block_nil.
+          iApply (Kdel_int_elim ph_p ph);   [exact Logic.I | iFrame "Hph"].
+          iApply (Kdel_int_elim lv_p (Z.abs lit)); [exact Logic.I | iFrame "Hlv"].
+          iApply (Kdel_int_elim lit_p lit); [exact Logic.I | iFrame "Hlit"].
+          iApply (Kdel_int_elim p_p (off + j)); [exact Logic.I | iFrame "Hp"].
+          iApply Kloop_brk_normal. iNext.
+          unfold Inv. iExists (j + 1), sat_nxt. iFrame "Hmod Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj".
+          iPureIntro. split; [lia | split; [lia|]].
+          rewrite (z_slice_snoc l_db_lits off j lit Hoff (proj1 Hj_b) Hlit_lk).
+          rewrite sat_clause_snoc_iff.
+          unfold sat_nxt, ev_lit. rewrite orb_true_iff Hsat_iff. reflexivity.
     - (* Establish initial invariant + post continuation: *)
       iSplitR "Hnext".
       + unfold Inv. iExists 0, false.
@@ -1882,8 +1914,8 @@ Section SearchLocalSteppers.
         iPureIntro. split; [lia | split; [lia|]].
         rewrite z_slice_0. unfold SatModel.sat_clause; rewrite List.Exists_exists.
         split; [discriminate | intros [? [[] _]]].
-      + unfold Post. iIntros "(%sat_res & %Hsat_res & Hk & Hst & Hkst & Hpdl & Hldl & Hpbp & Hlbp & Hoff & Hlen & Hsat & Hj)".
-        iApply ("Hnext" $! sat_res with "[%] Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj"); exact Hsat_res.
+      + unfold Post. iIntros "(%sat_res & %j_end & %Hsat_res & Hk & Hst & Hkst & Hpdl & Hldl & Hpbp & Hlbp & Hoff & Hlen & Hsat & Hj)".
+        iApply ("Hnext" $! sat_res j_end with "[%] Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj"); exact Hsat_res.
   Qed.
 
   (** Shared phase-init loop `while (v <= mv) { vv = k->val(v); if (vv > 0) ... else if (vv < 0) ... else ... }`
@@ -3302,7 +3334,7 @@ Section SearchLocalSteppers.
                                  with "[$Hmod $Hk $Hst $Hkst $Hpdl $Hldl $Hpbp $Hlbp $Hoff $Hlen $Hsat $Hj Hcore Hpoff Hplen Hpred Hpgarb Hloff Hllen Hlred Hlgarb Hdb_r Hqry Hscr Htsz Hti Hai Hnc Hcid Hgarb Hred HQ Hstep4]");
                          [reflexivity | reflexivity | reflexivity | reflexivity | reflexivity |
                           exact HN | exact Hoff_ge | lia | lia | lia | exact Hbphs_len | exact Hbphs_fa | exact Hcl_v1 |].
-                       iIntros (sat_res Hsat_res) "Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj".
+                       iIntros (sat_res j_end Hsat_res) "Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj".
                        (* `if (!sat) { return false; }` *)
                        iApply (wp_block_if_then_r inc_tu _ _ _ [] _ (negb sat_res)
                                  (sat_p |-> primR Tbool 1$m (Vbool sat_res))
@@ -3314,7 +3346,7 @@ Section SearchLocalSteppers.
                              [reflexivity | reflexivity | intros ?; apply wp_op_bool_ft | iSplitR; [done|]].
                            iIntros (rp) "_ Hrp".
                            iApply Kseq_elim_ret_val.
-                           iApply (Kdel_int_elim j_p len); [exact Logic.I | iFrame "Hj"].
+                           iApply (Kdel_int_elim j_p j_end); [exact Logic.I | iFrame "Hj"].
                            iApply (Kdel_bool_elim sat_p sat_res); [exact Logic.I | iFrame "Hsat"].
                            iApply (Kdel_int_elim len_p len); [exact Logic.I | iFrame "Hlen"].
                            iApply (Kdel_int_elim off_p off); [exact Logic.I | iFrame "Hoff"].
@@ -3336,7 +3368,7 @@ Section SearchLocalSteppers.
                            assert (Hs_true : sat_res = true) by (destruct sat_res; simpl in Hs_t; congruence).
                            pose proof (proj1 Hsat_res Hs_true) as Hsat_cl.
                            iApply wp_block_nil.
-                           iApply (Kdel_int_elim j_p len); [exact Logic.I | iFrame "Hj"].
+                           iApply (Kdel_int_elim j_p j_end); [exact Logic.I | iFrame "Hj"].
                            iApply (Kdel_bool_elim sat_p sat_res); [exact Logic.I | iFrame "Hsat"].
                            iApply (Kdel_int_elim len_p len); [exact Logic.I | iFrame "Hlen"].
                            iApply (Kdel_int_elim off_p off); [exact Logic.I | iFrame "Hoff"].
@@ -3580,7 +3612,7 @@ Section SearchLocalSteppers.
            sat_p |-> primR Tbool 1$m (Vbool sat_cur) **
            j_p   |-> primR Tint 1$m (Vint j))%I).
       set (Post_j :=
-        (Exists sat_res : bool,
+        (Exists (sat_res : bool) (j_end : Z),
            [| sat_res = true <-> SatModel.sat_clause (phase_val sc.(l_bphs)) (orig_clause_at io oc) |] **
            this |-> structR inc_cls qs$m **
            this ,, _field (Field inc_cls (field_name.Id "k"%pstring)) |-> primR k_ptr_ty qfk$m (Vptr kp) **
@@ -3592,7 +3624,7 @@ Section SearchLocalSteppers.
            off_p |-> primR Tint 1$m (Vint off) **
            len_p |-> primR Tint 1$m (Vint len) **
            sat_p |-> primR Tbool 1$m (Vbool sat_res) **
-           j_p   |-> primR Tint 1$m (Vint len))%I).
+           j_p   |-> primR Tint 1$m (Vint j_end))%I).
       iApply (wp_block_while_brk _ _ _ _ _ Inv_j Post_j (Z.to_nat len)).
       + unfold Inv_j, Post_j.
         iIntros "(%j & %sat_cur & (%Hj_b & %Hrem_j & %Hsat_iff) & #Hmod & Hst & Hk & Hkst & Hplits & Hllits & Hpbp & Hlbp & Hoff & Hlen & Hsat & Hj)".
@@ -3602,7 +3634,7 @@ Section SearchLocalSteppers.
           [reflexivity | reflexivity | exact Hlen_ib | exact Hlen_ib | solve_cmp |].
         iIntros (ft_j Hft_j) "[Hj Hlen]".
         iSplitR; [iPureIntro; exact (conj eq_refl Hft_j)|].
-        iExists sat_cur; iFrame; iPureIntro; exact Hsat_iff.
+        iExists sat_cur, len; iFrame; iPureIntro; exact Hsat_iff.
       + intros nj; unfold Inv_j, Post_j.
         iIntros "(%j & %sat_cur & (%Hj_b & %Hrem_j & %Hsat_iff) & #Hmod & Hst & Hk & Hkst & Hplits & Hllits & Hpbp & Hlbp & Hoff & Hlen & Hsat & Hj)".
         assert (Hj_lt : j < len) by lia.
@@ -3647,7 +3679,8 @@ Section SearchLocalSteppers.
                  lit_p |-> primR Tint 1$m (Vint lit) -*
                  ph_p  |-> primR Tint 1$m (Vint ph) -*
                  wp_block inc_tu _
-                   [Sexpr (Eassign (Evar "j"%pstring Tint)
+                   [Sif None None (Ecast Cl2r (Evar "sat"%pstring Tbool)) (Sseq [Sbreak]) Sskip;
+                    Sexpr (Eassign (Evar "j"%pstring Tint)
                             (Ebinop Badd (Ecast Cl2r (Evar "j"%pstring Tint)) (Eint 1 Tint) Tint) Tint)]
                    (Kdel_int ph_p (Kdel_int lv_p (Kdel_int lit_p (Kdel_int p_p (Kloop_brk (Inv_j nj) Post_j))))))
           with "[Hst Hk Hkst Hplits Hllits Hpbp Hlbp Hoff Hlen Hj Hp Hlv]" as "Hjoin_j"; last first.
@@ -3703,24 +3736,54 @@ Section SearchLocalSteppers.
                 iEval (rewrite -(f_equal Vbool Hsn)) in "Hsat".
                 iApply ("Hjoin_j" with "Hsat Hlit Hph").
         * iIntros "Hsat Hlit Hph".
-          iStep (wp_stmt_op_local_const inc_tu _ "j"%pstring Badd _ _ j_p j 1 (j + 1)) with "Hj";
-            [exact cadical_inc_tu_cpp17 | reflexivity | exact Hj_ib | exact int_bound_1 | exact Hj1_ib | reflexivity |].
-          iIntros "Hj". iApply wp_block_nil.
-          iApply (Kdel_int_elim ph_p ph); [exact Logic.I | iFrame "Hph"].
-          iApply (Kdel_int_elim lv_p (Z.abs lit)); [exact Logic.I | iFrame "Hlv"].
-          iApply (Kdel_int_elim lit_p lit); [exact Logic.I | iFrame "Hlit"].
-          iApply (Kdel_int_elim p_p (off + j)); [exact Logic.I | iFrame "Hp"].
-          iApply Kloop_brk_normal. iNext.
-          unfold Inv_j; iExists (j + 1), sat_nxt.
-          iFrame "Hmod Hst Hk Hkst Hplits Hllits Hpbp Hlbp Hoff Hlen Hsat Hj".
-          iPureIntro; split; [lia | split; [lia|]].
-          rewrite (z_slice_snoc io.(l_orig_lits) off j lit Hoff_ge (proj1 Hj_b) Hlit_lk).
-          rewrite sat_clause_snoc_iff; unfold sat_nxt, ev_o; rewrite orb_true_iff Hsat_iff; reflexivity.
+          iStep (wp_block_if_then_r inc_tu _ _ _ _ _ sat_nxt
+                    (sat_p |-> primR Tbool 1$m (Vbool sat_nxt))) with "Hsat";
+            [intros ?; apply wp_op_local_bool_only; reflexivity |].
+          iSplit.
+          -- iIntros (Hsat_true) "Hsat".
+             iApply wp_block_break.
+             cbn [Kseq Kseq_inner].
+             iApply (Kdel_int_elim ph_p ph); [exact Logic.I | iFrame "Hph"].
+             iApply (Kdel_int_elim lv_p (Z.abs lit)); [exact Logic.I | iFrame "Hlv"].
+             iApply (Kdel_int_elim lit_p lit); [exact Logic.I | iFrame "Hlit"].
+             iApply (Kdel_int_elim p_p (off + j)); [exact Logic.I | iFrame "Hp"].
+             iApply Kloop_brk_break.
+             unfold Post_j; iExists sat_nxt, j.
+             iFrame "Hst Hk Hkst Hplits Hllits Hpbp Hlbp Hoff Hlen Hsat Hj".
+             iPureIntro. split; [intros _ | intros _; exact Hsat_true].
+             unfold sat_nxt in Hsat_true.
+             apply orb_true_iff in Hsat_true as [Hprev | Hhit].
+             ++ pose proof (proj1 Hsat_iff Hprev) as Hsat_pre.
+                assert (Htake : take (Z.to_nat j) (orig_clause_at io oc) =
+                                z_slice io.(l_orig_lits) off j).
+                { unfold orig_clause_at, z_slice. fold off len.
+                  rewrite take_take Nat.min_l; [reflexivity | lia]. }
+                unfold SatModel.sat_clause in *.
+                apply List.Exists_exists in Hsat_pre as [w [Hw Heval]].
+                apply List.Exists_exists. exists w. split; [|exact Heval].
+                rewrite -{1}(take_drop (Z.to_nat j) (orig_clause_at io oc)) Htake.
+                apply in_or_app. left. exact Hw.
+             ++ unfold SatModel.sat_clause. apply List.Exists_exists.
+                exists lit. exact (conj Hlit_in Hhit).
+          -- iIntros (_) "Hsat".
+             iStep (wp_stmt_op_local_const inc_tu _ "j"%pstring Badd _ _ j_p j 1 (j + 1)) with "Hj";
+               [exact cadical_inc_tu_cpp17 | reflexivity | exact Hj_ib | exact int_bound_1 | exact Hj1_ib | reflexivity |].
+             iIntros "Hj". iApply wp_block_nil.
+             iApply (Kdel_int_elim ph_p ph); [exact Logic.I | iFrame "Hph"].
+             iApply (Kdel_int_elim lv_p (Z.abs lit)); [exact Logic.I | iFrame "Hlv"].
+             iApply (Kdel_int_elim lit_p lit); [exact Logic.I | iFrame "Hlit"].
+             iApply (Kdel_int_elim p_p (off + j)); [exact Logic.I | iFrame "Hp"].
+             iApply Kloop_brk_normal. iNext.
+             unfold Inv_j; iExists (j + 1), sat_nxt.
+             iFrame "Hmod Hst Hk Hkst Hplits Hllits Hpbp Hlbp Hoff Hlen Hsat Hj".
+             iPureIntro; split; [lia | split; [lia|]].
+             rewrite (z_slice_snoc io.(l_orig_lits) off j lit Hoff_ge (proj1 Hj_b) Hlit_lk).
+             rewrite sat_clause_snoc_iff; unfold sat_nxt, ev_o; rewrite orb_true_iff Hsat_iff; reflexivity.
       + iSplitR "Hno Hpoff Hplen Hloff Hllen Hor Hscr Hoc HQ".
         * unfold Inv_j; iExists 0, false; iFrame "Hmod Hst Hk Hkst Hplits Hllits Hpbp Hlbp Hoff Hlen Hsat Hj".
           iPureIntro; split; [lia | split; [lia|]].
           rewrite z_slice_0; unfold SatModel.sat_clause; rewrite List.Exists_exists; split; [discriminate | intros [? [[] _]]].
-        * unfold Post_j; iIntros "(%sat_res & %Hsat_res & Hst & Hk & Hkst & Hplits & Hllits & Hpbp & Hlbp & Hoff & Hlen & Hsat & Hj)".
+        * unfold Post_j; iIntros "(%sat_res & %j_end & %Hsat_res & Hst & Hk & Hkst & Hplits & Hllits & Hpbp & Hlbp & Hoff & Hlen & Hsat & Hj)".
           (* `if (!sat) { return false; } oc = oc + 1;` *)
           iApply (wp_block_if_then_r inc_tu _ _ _ _ _ (negb sat_res)
                     (sat_p |-> primR Tbool 1$m (Vbool sat_res))
@@ -3732,7 +3795,7 @@ Section SearchLocalSteppers.
                [reflexivity | reflexivity | intros ?; apply wp_op_bool_ft | iSplitR; [done|]].
              iIntros (rp) "_ Hrp".
              iApply Kseq_elim_ret_val.
-             iApply (Kdel_int_elim j_p len); [exact Logic.I | iFrame "Hj"].
+             iApply (Kdel_int_elim j_p j_end); [exact Logic.I | iFrame "Hj"].
              iApply (Kdel_bool_elim sat_p sat_res); [exact Logic.I | iFrame "Hsat"].
              iApply (Kdel_int_elim len_p len); [exact Logic.I | iFrame "Hlen"].
              iApply (Kdel_int_elim off_p off); [exact Logic.I | iFrame "Hoff"].
@@ -3749,7 +3812,7 @@ Section SearchLocalSteppers.
              iStep (wp_stmt_op_local_const inc_tu _ "oc"%pstring Badd _ _ oc_p oc 1 (oc + 1)) with "Hoc";
                [exact cadical_inc_tu_cpp17 | reflexivity | exact Hoc_ib | exact int_bound_1 | exact Hoc1_ib | reflexivity |].
              iIntros "Hoc". iApply wp_block_nil.
-             iApply (Kdel_int_elim j_p len); [exact Logic.I | iFrame "Hj"].
+             iApply (Kdel_int_elim j_p j_end); [exact Logic.I | iFrame "Hj"].
              iApply (Kdel_bool_elim sat_p sat_res); [exact Logic.I | iFrame "Hsat"].
              iApply (Kdel_int_elim len_p len); [exact Logic.I | iFrame "Hlen"].
              iApply (Kdel_int_elim off_p off); [exact Logic.I | iFrame "Hoff"].
@@ -5297,7 +5360,7 @@ Section SearchLocalSteppers.
                        with "[$Hmod $Hk $Hst $Hkst $Hpdl $Hldl $Hpbp $Hlbp $Hoff $Hlen $Hsat $Hj Hcore Hpoff Hplen Hpgarb Hloff Hllen Hlgarb Hone Hneg Hcid Hgarb Hflit Hjoin_cid]");
                [reflexivity | reflexivity | reflexivity | reflexivity | reflexivity |
                 exact HN | exact Hoff_ge | lia | lia | lia | exact Hlb | exact Hfb | exact Hcl_v1 |].
-             iIntros (sat_res _) "Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj".
+             iIntros (sat_res j_end _) "Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj".
              (* `if (!sat) { fv = k->abs_lit(first_lit); fval = k->val(fv); if (fval == 0) { ... } }` *)
              iApply (wp_block_if_then_r inc_tu _ _ _ [] _ (negb sat_res)
                        (sat_p |-> primR Tbool 1$m (Vbool sat_res))
@@ -6355,7 +6418,7 @@ Section SearchLocalSteppers.
                                                          with "[$Hmod $Hk $Hst $Hkst $Hpdl $Hldl $Hpbp $Hlbp $Hoff $Hlen $Hsat $Hj Hpoff Hplen Hpred Hpgarb Hloff Hllen Hlred Hlgarb Htcid Hcid Hgarb Hred Hjoin_f]");
                                                  [reflexivity | reflexivity | reflexivity | reflexivity | reflexivity |
                                                   exact HN1 | exact Hoff_ge | lia | lia | lia | exact Hlb | exact Hfb | exact Hcl_v1 |].
-                                               iIntros (sat_res _) "Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj".
+                                               iIntros (sat_res j_end _) "Hk Hst Hkst Hpdl Hldl Hpbp Hlbp Hoff Hlen Hsat Hj".
                                                iApply (wp_block_if_then_r inc_tu _ _ _ [] _ (negb sat_res)
                                                          (sat_p |-> primR Tbool 1$m (Vbool sat_res))
                                                          with "[$Hsat Hst Hk Hkst Hpoff Hplen Hpred Hpgarb Hpdl Hloff Hllen Hlred Hlgarb Hldl Hpbp Hlbp Htcid Hcid Hgarb Hred Hoff Hlen Hj Hjoin_f]");

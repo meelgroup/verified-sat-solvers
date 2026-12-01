@@ -33185,6 +33185,13 @@ cpp.prog source
                             (Sdecl (
                                 (Dvar "j" Tint
                                   (Some (Eint 0%Z Tint))) :: nil)) ::
+                            (Sif None None
+                              (Ebinop Beq
+                                (Ecast Cl2r (Evar "src_kind" Tint)) (Eint 0%Z Tint) Tbool)
+                              (Sseq (
+                                  (Sexpr
+                                    (Eassign (Evar "j" Tint)
+                                      (Ecast Cl2r (Evar "rlen" Tint)) Tint)) :: nil)) Sskip) ::
                             (Swhile None
                               (Ebinop Blt
                                 (Ecast Cl2r (Evar "j" Tint))
@@ -46660,6 +46667,9 @@ cpp.prog source
                                                 (Sseq (
                                                     (Sexpr
                                                       (Eassign (Evar "sat" Tbool) (Ebool true) Tbool)) :: nil)) Sskip) :: nil))) ::
+                                        (Sif None None
+                                          (Ecast Cl2r (Evar "sat" Tbool))
+                                          (Sseq (Sbreak :: nil)) Sskip) ::
                                         (Sexpr
                                           (Eassign (Evar "j" Tint)
                                             (Ebinop Badd
@@ -46763,6 +46773,9 @@ cpp.prog source
                                     (Sseq (
                                         (Sexpr
                                           (Eassign (Evar "sat" Tbool) (Ebool true) Tbool)) :: nil)) Sskip) :: nil))) ::
+                            (Sif None None
+                              (Ecast Cl2r (Evar "sat" Tbool))
+                              (Sseq (Sbreak :: nil)) Sskip) ::
                             (Sexpr
                               (Eassign (Evar "j" Tint)
                                 (Ebinop Badd
@@ -47378,6 +47391,9 @@ cpp.prog source
                                           (Sseq (
                                               (Sexpr
                                                 (Eassign (Evar "sat" Tbool) (Ebool true) Tbool)) :: nil)) Sskip) :: nil))) ::
+                                  (Sif None None
+                                    (Ecast Cl2r (Evar "sat" Tbool))
+                                    (Sseq (Sbreak :: nil)) Sskip) ::
                                   (Sexpr
                                     (Eassign (Evar "j" Tint)
                                       (Ebinop Badd
@@ -47825,6 +47841,9 @@ cpp.prog source
                                                             (Sseq (
                                                                 (Sexpr
                                                                   (Eassign (Evar "sat" Tbool) (Ebool true) Tbool)) :: nil)) Sskip) :: nil))) ::
+                                                    (Sif None None
+                                                      (Ecast Cl2r (Evar "sat" Tbool))
+                                                      (Sseq (Sbreak :: nil)) Sskip) ::
                                                     (Sexpr
                                                       (Eassign (Evar "j" Tint)
                                                         (Ebinop Badd

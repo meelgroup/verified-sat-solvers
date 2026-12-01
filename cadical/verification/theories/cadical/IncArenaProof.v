@@ -400,6 +400,10 @@ Record IncOrigWF (N : Z) (uvar_fn : SatModel.var -> bool) (io : IncOrigData) : P
                             uvar_fn (SatModel.lit_var l) = true)
                   (orig_clause_at io cid);
 
+  iowf_orig_nodup :
+    forall cid : Z, 0 <= cid < io.(io_num_orig_clauses) ->
+      NoDup (map SatModel.lit_var (orig_clause_at io cid));
+
   iowf_abuf_nodup :
     NoDup (map SatModel.lit_var (add_buf_clause io));
   iowf_abuf_valid :
@@ -4579,6 +4583,11 @@ Section IncHeap.
                    rewrite !z_nth_insert_ne; [|lia..].
                    split; [exact H1|]. split; [exact H2|]. split; [lia|].
                    rewrite (Hag_old c0 Hc0_lt). exact H4.
+               - intros c0 Hc0.
+                 destruct (Z.eq_dec c0 cid) as [-> | Hne].
+                 + rewrite Hcl_new. exact (iowf_abuf_nodup _ _ _ Howf).
+                 + assert (Hlt : 0 <= c0 < cid) by lia.
+                   rewrite (Hag_old c0 Hlt). exact (iowf_orig_nodup _ _ _ Howf c0 Hlt).
                - unfold add_buf_clause; simpl; constructor.
                - unfold add_buf_clause; simpl; constructor. }
              assert (Hpwf' : IncProtWF N ip') by (destruct Hpwf; constructor; simpl; assumption).
